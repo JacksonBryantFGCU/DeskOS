@@ -1,9 +1,9 @@
 ﻿[Code]
 const
-  DeskBoxProductAppId = '{5E052824-3456-427E-9759-3BCAE078A1D3}';
+  DeskBoxProductAppId = '{8F3C2A61-7D4E-4B9A-A1C5-2E6F90D4B7C3}';
   DeskBoxLegacyExeName = 'DeskBox.exe';
-  DeskBoxUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{5E052824-3456-427E-9759-3BCAE078A1D3}_is1';
-  DeskBoxWowUninstallKey = 'Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{5E052824-3456-427E-9759-3BCAE078A1D3}_is1';
+  DeskBoxUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F3C2A61-7D4E-4B9A-A1C5-2E6F90D4B7C3}_is1';
+  DeskBoxWowUninstallKey = 'Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{8F3C2A61-7D4E-4B9A-A1C5-2E6F90D4B7C3}_is1';
   DeskBoxInstallStateKey = 'Software\DeskBox\DirectInstall';
   DeskBoxInstallStartupRunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   DeskBoxInstallWowStartupRunKey = 'Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run';

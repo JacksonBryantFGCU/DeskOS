@@ -618,7 +618,7 @@ public sealed class CustomWidgetCapabilityEcosystemTests
 
         using JsonDocument r3 = JsonDocument.Parse(responses[2]);
         string text3 = r3.RootElement.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!;
-        Assert.Contains("# DeskBox Custom Widget Capability & API Reference", text3, StringComparison.Ordinal);
+        Assert.Contains("# DeskOS Custom Widget Capability & API Reference", text3, StringComparison.Ordinal);
     }
 
     [Fact]

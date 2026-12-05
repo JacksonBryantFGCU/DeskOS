@@ -2114,13 +2114,13 @@ public sealed class CustomWidgetAgentStudioTests
         CustomWidgetParseResult deepActionResult = CustomWidgetManifestParser.Parse(nestedActionSb.ToString());
         Assert.Contains(deepActionResult.Diagnostics, d => d.IsError);
 
-        // 3. IsTrustedOfficialRemoteHost restricts GitHub hosts strictly to /Tianyu199509/DeskBox/ on default HTTPS port.
+        // 3. IsTrustedOfficialRemoteHost restricts GitHub hosts strictly to /JacksonBryantFGCU/DeskOS/ on default HTTPS port.
         Assert.True(CustomWidgetNetworkSecurity.IsTrustedOfficialRemoteHost(
             new Uri("https://deskbox.fun/catalog/widgets.v1.json")));
         Assert.True(CustomWidgetNetworkSecurity.IsTrustedOfficialRemoteHost(
             new Uri("https://cdn.deskbox.fun/widgets/sys-pulse.json")));
         Assert.True(CustomWidgetNetworkSecurity.IsTrustedOfficialRemoteHost(
-            new Uri("https://raw.githubusercontent.com/Tianyu199509/DeskBox/main/catalog/widgets.v1.json")));
+            new Uri("https://raw.githubusercontent.com/JacksonBryantFGCU/DeskOS/main/catalog/widgets.v1.json")));
 
         Assert.False(CustomWidgetNetworkSecurity.IsTrustedOfficialRemoteHost(
             new Uri("https://deskbox.fun:8443/catalog/widgets.v1.json")));
@@ -2131,7 +2131,7 @@ public sealed class CustomWidgetAgentStudioTests
         Assert.False(CustomWidgetNetworkSecurity.IsTrustedOfficialRemoteHost(
             new Uri("https://objects.githubusercontent.com/github-production-release-asset/evil.json")));
         Assert.False(CustomWidgetNetworkSecurity.IsTrustedOfficialRemoteHost(
-            new Uri("https://raw.githubusercontent.com/Tianyu199509/DeskBox/%2e%2e/attacker/evil.json")));
+            new Uri("https://raw.githubusercontent.com/JacksonBryantFGCU/DeskOS/%2e%2e/attacker/evil.json")));
 
         // 4. External imports claiming "origin": "official" and "id": "deskbox.*" are forcibly demoted to Community.
         string spoofedOfficialJson = """

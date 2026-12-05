@@ -770,7 +770,7 @@ public static class CustomWidgetNetworkSecurity
                 return false;
             }
 
-            return unescapedPath.StartsWith("/Tianyu199509/DeskBox/", StringComparison.OrdinalIgnoreCase);
+            return unescapedPath.StartsWith("/JacksonBryantFGCU/DeskOS/", StringComparison.OrdinalIgnoreCase);
         }
 
         return false;

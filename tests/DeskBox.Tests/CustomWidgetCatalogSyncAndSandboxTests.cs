@@ -653,7 +653,7 @@ public sealed class CustomWidgetCatalogSyncAndSandboxTests
                   "manifestId": "deskbox.broken-sub",
                   "name": "Broken",
                   "version": "1.0.0",
-                  "bundleUrl": "https://raw.githubusercontent.com/Tianyu199509/DeskBox/main/missing.dbxwidget"
+                  "bundleUrl": "https://raw.githubusercontent.com/JacksonBryantFGCU/DeskOS/main/missing.dbxwidget"
                 }
               ]
             }

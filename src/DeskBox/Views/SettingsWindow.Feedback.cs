@@ -9,7 +9,7 @@ namespace DeskBox.Views;
 
 public sealed partial class SettingsWindow
 {
-    private const string FeedbackWallUrl = "https://deskbox.fun/feedback/";
+    private const string FeedbackWallUrl = "https://github.com/JacksonBryantFGCU/DeskOS/issues";
     private const string FeedbackTempDirectoryName = "DeskBoxFeedback";
 
     private FeedbackService? _feedbackService;

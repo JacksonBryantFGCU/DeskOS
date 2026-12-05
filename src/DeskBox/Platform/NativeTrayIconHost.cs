@@ -164,7 +164,7 @@ internal sealed class NativeTrayIconHost : IDisposable
     private IntPtr _iconHandle;
     private string? _iconPath;
     private uint _loadedIconDpi;
-    private string _toolTipText = "DeskBox";
+    private string _toolTipText = "DeskOS";
     private Guid _configuredGuid;
     private bool _usesGuidIdentity = true;
     private bool _isCreated;

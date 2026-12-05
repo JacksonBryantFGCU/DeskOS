@@ -193,10 +193,10 @@ internal sealed class ClipboardCapabilityProvider : ICustomWidgetCapabilityProvi
                 _vm.ClipboardTextReaderOverride is null)
             {
                 text = !_vm.ActiveCultureName.StartsWith("zh", StringComparison.OrdinalIgnoreCase)
-                    ? "https://deskbox.fun — Sample clipboard snippet"
+                    ? "https://github.com/JacksonBryantFGCU/DeskOS — Sample clipboard snippet"
                     : LocalizationService.IsTraditionalChineseCulture(_vm.ActiveCultureName)
-                        ? "https://deskbox.fun — 範例剪貼簿文字"
-                        : "https://deskbox.fun — 示例剪贴板文本";
+                        ? "https://github.com/JacksonBryantFGCU/DeskOS — 範例剪貼簿文字"
+                        : "https://github.com/JacksonBryantFGCU/DeskOS — 示例剪贴板文本";
                 usingStandIn = true;
             }
             _isUsingClipboardStandIn = usingStandIn;

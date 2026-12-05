@@ -149,7 +149,7 @@ public partial class App
 
         try
         {
-            Win32Helper.ShowFatalError(BuildFatalStartupMessage(), "DeskBox");
+            Win32Helper.ShowFatalError(BuildFatalStartupMessage(), "DeskOS");
         }
         catch (Exception dialogFailure)
         {

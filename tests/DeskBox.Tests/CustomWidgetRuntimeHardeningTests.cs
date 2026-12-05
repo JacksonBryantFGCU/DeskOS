@@ -239,7 +239,7 @@ public sealed class CustomWidgetRuntimeHardeningTests
             out _));
 
         Assert.True(DeskBoxProtocolActivationService.TryParseProtocolUri(
-            "deskbox://install-widget?url=https%3A%2F%2Fraw.githubusercontent.com%2FTianyu199509%2FDeskBox%2Fmain%2Fremote-zip-demo.dbxwidget",
+            "deskbox://install-widget?url=https%3A%2F%2Fraw.githubusercontent.com%2FJacksonBryantFGCU%2FDeskOS%2Fmain%2Fremote-zip-demo.dbxwidget",
             out DeskBoxProtocolIntent? urlIntent,
             out _));
         Assert.NotNull(urlIntent);

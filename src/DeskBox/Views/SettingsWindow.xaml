@@ -2956,6 +2956,7 @@
                                                         Spacing="6">
                                                         <Button
                                                             x:Name="AboutMeButton"
+                                                            Visibility="Collapsed"
                                                             Click="ShowAboutMeButton_Click"
                                                             Style="{StaticResource ActionButtonStyle}"
                                                             svc:Localized.ToolTipKey="Settings.About.AboutMeTitle">
@@ -2966,6 +2967,7 @@
                                                         </Button>
                                                         <Button
                                                             x:Name="AboutWebsiteButton"
+                                                            Visibility="Collapsed"
                                                             Click="OpenWebsiteButton_Click"
                                                             Style="{StaticResource ActionButtonStyle}"
                                                             ToolTipService.ToolTip="{Binding OfficialWebsiteLink}">
@@ -2976,9 +2978,10 @@
                                                         </Button>
                                                         <Button
                                                             x:Name="AboutPrivacyPolicyButton"
+                                                            Visibility="Collapsed"
                                                             Click="OpenPrivacyPolicyButton_Click"
                                                             Style="{StaticResource ActionButtonStyle}"
-                                                            ToolTipService.ToolTip="https://deskbox.fun/privacy/">
+                                                            ToolTipService.ToolTip="https://github.com/JacksonBryantFGCU/DeskOS">
                                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                                 <FontIcon FontSize="16" Glyph="&#xEA18;" />
                                                                 <TextBlock svc:Localized.Key="Settings.About.PrivacyPolicy" />
@@ -3164,6 +3167,7 @@
                                 </toolkit:SettingsExpander>
 
                                 <toolkit:SettingsCard
+                                    Visibility="Collapsed"
                                     HorizontalContentAlignment="Right"
                                     svc:Localized.DescriptionKey="Settings.About.FeedbackDescription"
                                     svc:Localized.HeaderKey="Settings.About.FeedbackTitle"

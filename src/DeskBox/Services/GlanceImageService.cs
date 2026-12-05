@@ -786,7 +786,7 @@ public sealed partial class GlanceImageService
             AutomaticDecompression = DecompressionMethods.All
         };
         var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("DeskBox/1.4.8 (https://deskbox.fun)");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("DeskOS/1.0 (https://github.com/JacksonBryantFGCU/DeskOS)");
         return client;
     }
 

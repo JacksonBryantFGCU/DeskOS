@@ -40,8 +40,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private const string BorderThin = SettingsService.WidgetBorderStyleThin;
     private const string BorderMedium = SettingsService.WidgetBorderStyleMedium;
     private const string BorderThick = SettingsService.WidgetBorderStyleThick;
-    private const string RepositoryUrl = "https://github.com/Tianyu199509/DeskBox";
-    private const string OfficialWebsiteUrl = "https://deskbox.fun";
+    private const string RepositoryUrl = "https://github.com/JacksonBryantFGCU/DeskOS";
+    private const string OfficialWebsiteUrl = "https://github.com/JacksonBryantFGCU/DeskOS";
     private const string MicrosoftStoreProductId = "9PBZSNB4D69H";
     private const string MicrosoftStoreCampaignId = "deskbox_about_support";
     private const string MicrosoftStoreUrl =

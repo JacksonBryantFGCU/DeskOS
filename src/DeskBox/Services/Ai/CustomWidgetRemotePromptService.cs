@@ -99,8 +99,8 @@ public sealed class CustomWidgetRemotePromptService
     public const int CurrentPromptSchemaVersion = 1;
     public const int BuiltInPromptVersion = 2;
 
-    public const string PrimaryPromptUrl = "https://deskbox.fun/widgets/prompts.v1.json";
-    public const string MirrorPromptUrl = "https://raw.githubusercontent.com/Tianyu199509/DeskBox/main/catalog/prompts.v1.json";
+    public const string PrimaryPromptUrl = "https://raw.githubusercontent.com/JacksonBryantFGCU/DeskOS/main/catalog/prompts.v1.json";
+    public const string MirrorPromptUrl = "https://raw.githubusercontent.com/JacksonBryantFGCU/DeskOS/main/catalog/prompts.v1.json";
 
     private static readonly TimeSpan RefreshMinInterval = TimeSpan.FromHours(6);
     private static readonly TimeSpan OfflineRetryBackoff = TimeSpan.FromSeconds(60);

@@ -12,9 +12,9 @@ namespace DeskBox.Services;
 
 public sealed partial class AppUpdateService : IAppUpdateService
 {
-    public const string DefaultManifestUrl = "https://deskbox.fun/update/stable.json";
-    public const string DefaultGitHubLatestReleaseApiUrl = "https://api.github.com/repos/Tianyu199509/DeskBox/releases/latest";
-    public const string DefaultManualDownloadUrl = "https://deskbox.fun/download/";
+    public const string DefaultManifestUrl = "https://raw.githubusercontent.com/JacksonBryantFGCU/DeskOS/main/update/stable.json";
+    public const string DefaultGitHubLatestReleaseApiUrl = "https://api.github.com/repos/JacksonBryantFGCU/DeskOS/releases/latest";
+    public const string DefaultManualDownloadUrl = "https://github.com/JacksonBryantFGCU/DeskOS/releases";
     private const string BlockedVersionsFileName = "blocked-versions.txt";
 
     private static HashSet<string> s_sharedBlockedVersions = new(StringComparer.OrdinalIgnoreCase);
@@ -1126,7 +1126,7 @@ public sealed partial class AppUpdateService : IAppUpdateService
             Version = version.Trim(),
             ReleaseNotesUrl = isStore
                 ? string.Empty
-                : $"https://github.com/Tianyu199509/DeskBox/releases/tag/v{version.Trim()}",
+                : $"https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v{version.Trim()}",
         };
     }
 
@@ -1143,11 +1143,6 @@ public sealed partial class AppUpdateService : IAppUpdateService
             return false;
         }
 
-        if (IsHostOrSubdomain(uri, "deskbox.fun"))
-        {
-            return true;
-        }
-
         // GitHub hosts third-party repositories, so trusting the whole domain
         // would let a tampered manifest point at any attacker repository with
         // a matching hash. Only this project's own release downloads count;
@@ -1156,7 +1151,7 @@ public sealed partial class AppUpdateService : IAppUpdateService
         // which therefore must never be trusted as a manifest origin itself.
         return string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) &&
             uri.AbsolutePath.StartsWith(
-                "/Tianyu199509/DeskBox/releases/download/",
+                "/JacksonBryantFGCU/DeskOS/releases/download/",
                 StringComparison.OrdinalIgnoreCase);
     }
 

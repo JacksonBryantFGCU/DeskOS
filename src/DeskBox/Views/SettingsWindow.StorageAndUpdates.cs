@@ -421,7 +421,7 @@ public sealed partial class SettingsWindow
 
     private void OpenPrivacyPolicyButton_Click(object sender, RoutedEventArgs e)
     {
-        Services.ShellLaunchService.FireAndForgetOpenPath("https://deskbox.fun/privacy/");
+        Services.ShellLaunchService.FireAndForgetOpenPath("https://github.com/JacksonBryantFGCU/DeskOS");
     }
 
     private async void ShowStoreSupportDialogButton_Click(object sender, RoutedEventArgs e)

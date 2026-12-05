@@ -457,7 +457,7 @@ public sealed partial class ContentWidgetWindow
             ItemDropBehaviorPolicy.Resolve(folder) == ItemDropBehavior.FolderImport
                 ? folder.Name
                 : string.IsNullOrWhiteSpace(_config.Name)
-                    ? "DeskBox"
+                    ? "DeskOS"
                     : _config.Name.Trim();
         return new NativeDropDescriptionText(message, targetName);
     }

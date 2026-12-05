@@ -5,12 +5,12 @@
 ; 手动编译安装器示例：
 ; ISCC /DDeskBoxNativeAot=1 /DDeskBoxBundledRuntime=1 /DMyAppReleaseDir=<publish 目录> DeskBox.iss
 
-#define MyAppName "DeskBox"
+#define MyAppName "DeskOS"
 #define MyAppVersion "1.6.2"
 #define MyAppVersionInfo "1.6.2.0"
-#define MyAppPublisher "朱天雨"
+#define MyAppPublisher "Jackson Bryant"
 #define MyAppExeName "DeskBox.exe"
-#define MyAppOutputBaseName "DeskBox_Setup"
+#define MyAppOutputBaseName "DeskOS_Setup"
 #define MyAppRuntimeArchitecture "x64"
 // PE machine field of the binaries this script installs ($8664 = x64).
 #define DeskBoxInstallerPeMachineHex "$8664"
@@ -29,7 +29,7 @@
 
 [Setup]
 ; AppId 用于唯一标识同一个应用。
-AppId={{5E052824-3456-427E-9759-3BCAE078A1D3}
+AppId={{8F3C2A61-7D4E-4B9A-A1C5-2E6F90D4B7C3}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}

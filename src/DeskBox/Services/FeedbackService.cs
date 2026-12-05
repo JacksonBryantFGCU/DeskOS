@@ -88,7 +88,7 @@ public sealed record DeskBoxFeedbackMineResult(bool Ok, IReadOnlyList<DeskBoxFee
 /// </summary>
 public sealed partial class FeedbackService
 {
-    public const string DefaultApiBaseUrl = "https://api.deskbox.fun/stats/api/";
+    public const string DefaultApiBaseUrl = "https://feedback.invalid/"; // DeskOS: upstream feedback API disabled (.invalid never resolves)
     private const int MinContentLength = 10;
     private const int MinReplyLength = 2;
     private const int MaxContentLength = 2000;
@@ -158,7 +158,7 @@ public sealed partial class FeedbackService
         {
             _httpClient.DefaultRequestHeaders.TryAddWithoutValidation(
                 "User-Agent",
-                $"DeskBox/{_appVersion} (https://deskbox.fun)");
+                $"DeskOS/{_appVersion} (https://github.com/JacksonBryantFGCU/DeskOS)");
         }
     }
 

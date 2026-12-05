@@ -364,8 +364,8 @@ public sealed record CustomWidgetCatalogSyncResult(
 /// </summary>
 public sealed class CustomWidgetRemoteCatalogService
 {
-    public const string PrimaryCatalogUrl = "https://deskbox.fun/widgets/catalog.v1.json";
-    public const string MirrorCatalogUrl = "https://raw.githubusercontent.com/Tianyu199509/DeskBox/main/catalog/widgets.v1.json";
+    public const string PrimaryCatalogUrl = "https://raw.githubusercontent.com/JacksonBryantFGCU/DeskOS/main/catalog/widgets.v1.json";
+    public const string MirrorCatalogUrl = "https://raw.githubusercontent.com/JacksonBryantFGCU/DeskOS/main/catalog/widgets.v1.json";
     public const int SupportedCatalogSchemaVersion = 2;
 
     private static readonly TimeSpan RefreshMinInterval = TimeSpan.FromMinutes(30);
