@@ -5425,5 +5425,8 @@
   "Search.Widget.CommandHint": "명령 모드 · Enter로 전역 검색 명령 실행",
   "Search.Widget.CompactHint": "클릭하여 검색",
   "Search.Widget.CompactRecent": "최근: {0}",
-  "Search.Widget.CompactPrivate": "개인정보 보호 중"
+  "Search.Widget.CompactPrivate": "개인정보 보호 중",
+  "DeskOS.Tray.TidyUp": "Tidy up widgets",
+  "DeskOS.Tray.LockAll": "Lock all widgets",
+  "DeskOS.Tray.UnlockAll": "Unlock all widgets"
 }

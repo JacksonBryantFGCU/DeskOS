@@ -5425,5 +5425,8 @@
   "Search.Widget.CommandHint": "وضع الأوامر · اضغط Enter لعرض الأوامر",
   "Search.Widget.CompactHint": "انقر للبحث",
   "Search.Widget.CompactRecent": "الأخير: {0}",
-  "Search.Widget.CompactPrivate": "الخصوصية مفعّلة"
+  "Search.Widget.CompactPrivate": "الخصوصية مفعّلة",
+  "DeskOS.Tray.TidyUp": "Tidy up widgets",
+  "DeskOS.Tray.LockAll": "Lock all widgets",
+  "DeskOS.Tray.UnlockAll": "Unlock all widgets"
 }

@@ -5425,5 +5425,8 @@
   "Search.Widget.CommandHint": "Befehlsmodus · Eingabe startet Befehlsliste",
   "Search.Widget.CompactHint": "Klicken zum Suchen",
   "Search.Widget.CompactRecent": "Zuletzt: {0}",
-  "Search.Widget.CompactPrivate": "Desktop-Schutz aktiv"
+  "Search.Widget.CompactPrivate": "Desktop-Schutz aktiv",
+  "DeskOS.Tray.TidyUp": "Tidy up widgets",
+  "DeskOS.Tray.LockAll": "Lock all widgets",
+  "DeskOS.Tray.UnlockAll": "Unlock all widgets"
 }

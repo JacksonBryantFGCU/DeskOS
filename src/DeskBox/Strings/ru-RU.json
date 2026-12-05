@@ -5425,5 +5425,8 @@
   "Search.Widget.CommandHint": "Режим команд · Enter для перехода к списку",
   "Search.Widget.CompactHint": "Нажмите для поиска",
   "Search.Widget.CompactRecent": "Недавнее: {0}",
-  "Search.Widget.CompactPrivate": "Приватность включена"
+  "Search.Widget.CompactPrivate": "Приватность включена",
+  "DeskOS.Tray.TidyUp": "Tidy up widgets",
+  "DeskOS.Tray.LockAll": "Lock all widgets",
+  "DeskOS.Tray.UnlockAll": "Unlock all widgets"
 }

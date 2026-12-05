@@ -5425,5 +5425,8 @@
   "Search.Widget.CommandHint": "コマンドモード · Enter で検索コマンド一覧へ",
   "Search.Widget.CompactHint": "クリックして検索",
   "Search.Widget.CompactRecent": "最近: {0}",
-  "Search.Widget.CompactPrivate": "プライバシー保護中"
+  "Search.Widget.CompactPrivate": "プライバシー保護中",
+  "DeskOS.Tray.TidyUp": "Tidy up widgets",
+  "DeskOS.Tray.LockAll": "Lock all widgets",
+  "DeskOS.Tray.UnlockAll": "Unlock all widgets"
 }

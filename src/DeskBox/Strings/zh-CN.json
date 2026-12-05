@@ -5425,5 +5425,8 @@
   "Search.Widget.CommandHint": "命令模式 · 回车跳转到全局搜索指令列表",
   "Search.Widget.CompactHint": "点击搜索",
   "Search.Widget.CompactRecent": "最近: {0}",
-  "Search.Widget.CompactPrivate": "桌面隐私保护中"
+  "Search.Widget.CompactPrivate": "桌面隐私保护中",
+  "DeskOS.Tray.TidyUp": "Tidy up widgets",
+  "DeskOS.Tray.LockAll": "Lock all widgets",
+  "DeskOS.Tray.UnlockAll": "Unlock all widgets"
 }

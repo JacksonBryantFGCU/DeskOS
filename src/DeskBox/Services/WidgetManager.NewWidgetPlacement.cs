@@ -105,7 +105,7 @@ public sealed partial class WidgetManager
             config.Width,
             config.Height,
             scale);
-        bounds = CascadeAwayFromExistingWidgets(config.Id, bounds, targetWorkArea, scale, target);
+        bounds = PlaceNewWidgetInFreeSlot(config.Id, bounds, targetWorkArea, scale, target); // DeskOS
         WidgetPositioningService.CaptureAnchor(config, bounds, targetWorkArea);
         WidgetPositioningService.UpdateConfigFromPhysicalBounds(config, bounds, targetWorkArea);
         ApplyNewWidgetHome(config, target, isRemoteSession);

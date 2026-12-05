@@ -5425,5 +5425,8 @@
   "Search.Widget.CommandHint": "कमांड मोड · कमांड सूची खोलने के लिए Enter दबाएं",
   "Search.Widget.CompactHint": "खोजने के लिए क्लिक करें",
   "Search.Widget.CompactRecent": "हाल का: {0}",
-  "Search.Widget.CompactPrivate": "गोपनीयता सक्रिय"
+  "Search.Widget.CompactPrivate": "गोपनीयता सक्रिय",
+  "DeskOS.Tray.TidyUp": "Tidy up widgets",
+  "DeskOS.Tray.LockAll": "Lock all widgets",
+  "DeskOS.Tray.UnlockAll": "Unlock all widgets"
 }

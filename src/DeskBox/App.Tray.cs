@@ -192,7 +192,7 @@ public partial class App
     internal IReadOnlyList<NativeTrayMenuEntry> BuildTrayMenuEntries()
     {
         bool canCreateWidget = WidgetManager is not null;
-        return BuildTrayMenuEntriesCore(
+        return AddDeskOSTrayEntries(BuildTrayMenuEntriesCore(
             LocalizationService,
             canCreateWidget,
             _hasUpdateAvailable,
@@ -211,7 +211,7 @@ public partial class App
             () => RunTraySettingsActionAsync(OpenAboutSettingsFromTray),
             () => RunTraySettingsActionAsync(OpenSettingsFromTray),
             () => RunTrayMenuActionAsync(ExitApplication),
-            () => RunTraySettingsActionAsync(OpenGlobalSearchFromTray));
+            () => RunTraySettingsActionAsync(OpenGlobalSearchFromTray))); // DeskOS
     }
 
     internal static IReadOnlyList<NativeTrayMenuEntry> BuildTrayMenuEntriesCore(

@@ -5425,5 +5425,8 @@
   "Search.Widget.CommandHint": "Modo comando · Enter para abrir comandos",
   "Search.Widget.CompactHint": "Clique para buscar",
   "Search.Widget.CompactRecent": "Recente: {0}",
-  "Search.Widget.CompactPrivate": "Privacidade ativa"
+  "Search.Widget.CompactPrivate": "Privacidade ativa",
+  "DeskOS.Tray.TidyUp": "Tidy up widgets",
+  "DeskOS.Tray.LockAll": "Lock all widgets",
+  "DeskOS.Tray.UnlockAll": "Unlock all widgets"
 }

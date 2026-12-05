@@ -5425,5 +5425,8 @@
   "Search.Widget.CommandHint": "কমান্ড মোড · কমান্ড তালিকা খুলতে Enter চাপুন",
   "Search.Widget.CompactHint": "খুঁজতে ক্লিক করুন",
   "Search.Widget.CompactRecent": "সাম্প্রতিক: {0}",
-  "Search.Widget.CompactPrivate": "গোপনীয়তা সক্রিয়"
+  "Search.Widget.CompactPrivate": "গোপনীয়তা সক্রিয়",
+  "DeskOS.Tray.TidyUp": "Tidy up widgets",
+  "DeskOS.Tray.LockAll": "Lock all widgets",
+  "DeskOS.Tray.UnlockAll": "Unlock all widgets"
 }

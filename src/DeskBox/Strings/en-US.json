@@ -5425,5 +5425,8 @@
   "Search.Widget.CommandHint": "Command mode · Press Enter to run in global search",
   "Search.Widget.CompactHint": "Click to search",
   "Search.Widget.CompactRecent": "Recent: {0}",
-  "Search.Widget.CompactPrivate": "Desktop privacy active"
+  "Search.Widget.CompactPrivate": "Desktop privacy active",
+  "DeskOS.Tray.TidyUp": "Tidy up widgets",
+  "DeskOS.Tray.LockAll": "Lock all widgets",
+  "DeskOS.Tray.UnlockAll": "Unlock all widgets"
 }
