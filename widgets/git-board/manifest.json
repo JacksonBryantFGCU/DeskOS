@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "id": "custom.git-board",
+  "name": "Git",
+  "version": "0.1.0",
+  "author": "DeskOS",
+  "description": "Branch, uncommitted changes and ahead/behind for your most recently active repos. Hover a repo to fetch, pull (fast-forward only) or open it.",
+  "icon": "🌿",
+  "minSize": { "width": 300, "height": 280 },
+  "defaultSize": { "width": 360, "height": 420 },
+  "script": { "entry": "logic.js", "tickIntervalMs": 0 },
+  "settings": [
+    { "key": "reposDir", "type": "text", "label": "Folder that holds your repos", "default": "%USERPROFILE%\\Documents", "placeholder": "C:\\Users\\you\\code" },
+    { "key": "onlyAttention", "type": "toggle", "label": "Only show repos that need attention", "default": false }
+  ],
+  "state": {
+    "scanRaw": "",
+    "busyPath": "",
+    "lastResult": ""
+  },
+  "sources": [
+    {
+      "id": "scan",
+      "type": "command",
+      "executable": "powershell.exe",
+      "workingDirectory": "${$settings.reposDir}",
+      "arguments": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference='SilentlyContinue'; @(Get-ChildItem -LiteralPath $PWD -Directory | Where-Object { Test-Path (Join-Path $_.FullName '.git') } | Sort-Object LastWriteTime -Descending | Select-Object -First 15 | ForEach-Object { $f=$_.FullName; $s=& git -C $f status --porcelain=v2 --branch 2>$null; $b=''; $a=0; $bh=0; $c=0; $up=$false; foreach ($l in $s) { if ($l -like '# branch.head *') { $b=$l.Substring(14) } elseif ($l -like '# branch.upstream *') { $up=$true } elseif ($l -like '# branch.ab *') { $p=$l.Substring(12).Split(' '); $a=[int]$p[0].TrimStart('+'); $bh=[int]$p[1].TrimStart('-') } elseif ($l -and $l -notlike '#*') { $c++ } }; [pscustomobject]@{ n=$_.Name; p=$f; b=$b; a=$a; bh=$bh; c=$c; up=$up; t=$_.LastWriteTime.ToString('o') } }) | ConvertTo-Json -Compress"
+      ],
+      "stateKey": "scanRaw",
+      "intervalMs": 90000,
+      "timeoutMs": 60000
+    }
+  ],
+  "capsule": {
+    "title": "Git",
+    "summary": "${$computed.capsuleSummary}",
+    "glyph": "🌿",
+    "badge": "${$computed.attentionBadge}"
+  },
+  "root": "main",
+  "elements": {
+    "main": { "type": "Stack", "padding": "12", "spacing": 8, "children": ["header", "list_repos", "txt_result"] },
+    "header": { "type": "Grid", "columns": "*,Auto", "columnSpacing": 6, "children": ["txt_summary", "btn_refresh"] },
+    "txt_summary": { "type": "Text", "column": 0, "text": "${$computed.summary}", "style": "caption", "color": "secondary", "verticalAlignment": "center", "maxLines": 1 },
+    "btn_refresh": { "type": "IconButton", "column": 1, "icon": "refresh", "size": 26, "variant": "subtle", "tooltip": "Rescan repos", "onClick": { "type": "source.refresh", "targetId": "scan" } },
+    "list_repos": {
+      "type": "List",
+      "variant": "divided",
+      "items": "${$computed.rows}",
+      "emptyState": { "icon": "🌿", "title": "${$computed.emptyTitle}", "subtitle": "${$computed.emptySubtitle}" },
+      "itemTemplate": "row_repo",
+      "hoverActions": ["btn_fetch", "btn_pull", "btn_code", "btn_terminal"]
+    },
+    "row_repo": { "type": "Stack", "spacing": 2, "padding": "0,3", "onClick": { "type": "launcher.open", "url": "${$item.uri}" }, "children": ["row_top", "row_badges"] },
+    "row_top": { "type": "Grid", "columns": "*,Auto", "columnSpacing": 6, "children": ["txt_repo_name", "txt_branch"] },
+    "txt_repo_name": { "type": "Text", "column": 0, "text": "${$item.title}", "style": "bodyStrong", "maxLines": 1 },
+    "txt_branch": { "type": "Text", "column": 1, "text": "${$item.branchText}", "style": "caption", "color": "accent", "maxLines": 1, "verticalAlignment": "center" },
+    "row_badges": { "type": "Wrap", "spacing": 4, "children": ["badge_changes", "badge_ahead", "badge_behind", "badge_clean", "badge_noupstream"] },
+    "badge_changes": { "type": "Badge", "when": "${$item.changes > 0}", "text": "${$item.changesText}", "tone": "warning" },
+    "badge_ahead": { "type": "Badge", "when": "${$item.ahead > 0}", "text": "↑ ${$item.ahead} to push", "tone": "accent" },
+    "badge_behind": { "type": "Badge", "when": "${$item.behind > 0}", "text": "↓ ${$item.behind} to pull", "tone": "violet" },
+    "badge_clean": { "type": "Badge", "when": "${$item.isClean == 'true'}", "text": "✓ clean", "tone": "success" },
+    "badge_noupstream": { "type": "Badge", "when": "${$item.hasUpstream != 'true'}", "text": "no upstream", "tone": "muted" },
+    "btn_fetch": { "type": "IconButton", "icon": "refresh", "size": 22, "variant": "subtle", "tooltip": "git fetch --prune", "onClick": { "type": "command.run", "id": "fetch", "jobKey": "git-${$item.title}", "executable": "git", "arguments": ["-C", "${$item.path}", "fetch", "--prune"], "longRunning": true, "onComplete": "onGitDone" } },
+    "btn_pull": { "type": "IconButton", "icon": "⬇️", "size": 22, "variant": "subtle", "tooltip": "git pull --ff-only", "onClick": { "type": "command.run", "id": "pull", "jobKey": "git-${$item.title}", "executable": "git", "arguments": ["-C", "${$item.path}", "pull", "--ff-only"], "longRunning": true, "onComplete": "onGitDone" } },
+    "btn_code": { "type": "IconButton", "icon": "edit", "size": 22, "variant": "subtle", "tooltip": "Open in VS Code Insiders", "onClick": { "type": "launcher.open", "url": "${$item.uri}" } },
+    "btn_terminal": { "type": "IconButton", "icon": "⌨️", "size": 22, "variant": "subtle", "tooltip": "Open in Windows Terminal", "onClick": { "type": "command.run", "id": "openTerminal", "executable": "wt.exe", "arguments": ["-d", "${$item.path}"] } },
+    "txt_result": { "type": "Text", "when": "${state.lastResult != ''}", "text": "${state.lastResult}", "style": "caption", "color": "muted", "maxLines": 2 }
+  }
+}

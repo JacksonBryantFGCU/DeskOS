@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "id": "custom.project-launcher",
+  "name": "Projects",
+  "version": "0.1.0",
+  "author": "DeskOS",
+  "description": "Your code projects, newest first, with git branch and type. Click to open in VS Code Insiders; hover for Terminal and Explorer.",
+  "icon": "🚀",
+  "minSize": { "width": 300, "height": 300 },
+  "defaultSize": { "width": 360, "height": 440 },
+  "script": { "entry": "logic.js", "tickIntervalMs": 0 },
+  "settings": [
+    { "key": "projectsDir", "type": "text", "label": "Projects folder", "default": "%USERPROFILE%\\Documents", "placeholder": "C:\\Users\\you\\code" }
+  ],
+  "state": {
+    "query": "",
+    "scanRaw": ""
+  },
+  "sources": [
+    {
+      "id": "scan",
+      "type": "command",
+      "executable": "powershell.exe",
+      "workingDirectory": "${$settings.projectsDir}",
+      "arguments": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference='SilentlyContinue'; @(Get-ChildItem -LiteralPath $PWD -Directory | Where-Object { $_.Name -notlike '_*' -and $_.Name -notlike '.*' } | Sort-Object LastWriteTime -Descending | Select-Object -First 40 | ForEach-Object { $f=$_.FullName; $b=''; $h=Join-Path $f '.git\\HEAD'; if (Test-Path $h) { $l=Get-Content $h -TotalCount 1; if ($l -like 'ref: refs/heads/*') { $b=$l.Substring(16) } else { $b='detached' } }; $k=''; if (Test-Path (Join-Path $f 'package.json')) { $k='node' } elseif ((Test-Path (Join-Path $f 'pyproject.toml')) -or (Test-Path (Join-Path $f 'requirements.txt'))) { $k='python' } elseif (Get-ChildItem -LiteralPath $f -Filter *.sln -File | Select-Object -First 1) { $k='dotnet' } elseif (Test-Path (Join-Path $f 'Cargo.toml')) { $k='rust' }; [pscustomobject]@{ n=$_.Name; p=$f; t=$_.LastWriteTime.ToString('o'); b=$b; k=$k } }) | ConvertTo-Json -Compress"
+      ],
+      "stateKey": "scanRaw",
+      "intervalMs": 120000
+    }
+  ],
+  "capsule": {
+    "title": "Projects",
+    "summary": "${$computed.capsuleSummary}",
+    "glyph": "🚀"
+  },
+  "root": "main",
+  "elements": {
+    "main": { "type": "Stack", "padding": "12", "spacing": 8, "children": ["toolbar", "list_projects", "txt_status"] },
+    "toolbar": { "type": "Grid", "columns": "*,Auto", "columnSpacing": 6, "children": ["inp_query", "btn_refresh"] },
+    "inp_query": { "type": "Input", "column": 0, "bind": "state.query", "placeholder": "Filter projects", "onChange": { "type": "script.run", "fn": "refreshView" } },
+    "btn_refresh": { "type": "IconButton", "column": 1, "icon": "refresh", "size": 26, "variant": "subtle", "tooltip": "Rescan folder", "verticalAlignment": "center", "onClick": { "type": "source.refresh", "targetId": "scan" } },
+    "list_projects": {
+      "type": "List",
+      "variant": "divided",
+      "items": "${$computed.rows}",
+      "emptyState": { "icon": "folder", "title": "${$computed.emptyTitle}", "subtitle": "${$computed.emptySubtitle}" },
+      "itemTemplate": "row_project",
+      "hoverActions": ["btn_terminal", "btn_explorer", "btn_copy_path"]
+    },
+    "row_project": {
+      "type": "Grid",
+      "columns": "Auto,*",
+      "columnSpacing": 8,
+      "padding": "0,3",
+      "onClick": { "type": "launcher.open", "url": "${$item.uri}" },
+      "children": ["badge_kind", "stack_project_text"]
+    },
+    "badge_kind": { "type": "Badge", "column": 0, "text": "${$item.kindLabel}", "tone": "${$item.kindTone}", "verticalAlignment": "center" },
+    "stack_project_text": { "type": "Stack", "column": 1, "spacing": 1, "children": ["txt_project_name", "txt_project_meta"] },
+    "txt_project_name": { "type": "Text", "text": "${$item.title}", "style": "bodyStrong", "maxLines": 1 },
+    "txt_project_meta": { "type": "Text", "text": "${$item.meta}", "style": "caption", "color": "muted", "maxLines": 1 },
+    "btn_terminal": { "type": "IconButton", "icon": "⌨️", "size": 22, "variant": "subtle", "tooltip": "Open in Windows Terminal", "onClick": { "type": "command.run", "id": "openTerminal", "executable": "wt.exe", "arguments": ["-d", "${$item.path}"] } },
+    "btn_explorer": { "type": "IconButton", "icon": "folder", "size": 22, "variant": "subtle", "tooltip": "Open in Explorer", "onClick": { "type": "file.open", "path": "${$item.path}" } },
+    "btn_copy_path": { "type": "IconButton", "icon": "copy", "size": 22, "variant": "subtle", "tooltip": "Copy path", "onClick": [{ "type": "clipboard.copy", "text": "${$item.path}" }, { "type": "toast.show", "message": "Path copied" }] },
+    "txt_status": { "type": "Text", "text": "${$computed.status}", "style": "caption", "color": "muted", "maxLines": 1 }
+  }
+}
