@@ -1739,6 +1739,7 @@ public partial class App : Application
             // Non-null past this point: the critical step above rethrows on
             // failure, so the launch never reaches here without a manager.
             WidgetManager widgetManager = WidgetManager!;
+            RunOptionalStartupStep("deskos-board", StartDeskOSBoard); // DeskOS
             RunOptionalStartupStep("desktop-double-click-activation", () =>
             {
                 DesktopDoubleClickActivationService = new DesktopDoubleClickActivationService(

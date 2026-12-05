@@ -3,14 +3,22 @@ using DeskBox.Platform;
 namespace DeskBox;
 
 /// <summary>
-/// DeskOS tray additions: "Tidy up widgets" and "Lock all widgets" / "Unlock all widgets",
-/// inserted right after the first block of the tray menu. Kept in its own file so
-/// upstream DeskBox merges stay small.
+/// DeskOS tray additions, inserted after the first block of the tray menu:
+/// widget board collapse/expand and on/off, plus "Tidy up widgets" and
+/// "Lock all widgets" for when the board is off. Also starts the board at launch.
+/// Kept in its own file so upstream DeskBox merges stay small.
 /// </summary>
 public partial class App
 {
     private const int TrayCommandDeskOSTidyUp = 60;
     private const int TrayCommandDeskOSToggleLock = 61;
+    private const int TrayCommandDeskOSBoardToggle = 62;
+    private const int TrayCommandDeskOSBoardEnable = 63;
+
+    private void StartDeskOSBoard()
+    {
+        WidgetManager?.StartDeskOSBoard(UiDispatcherQueue);
+    }
 
     private IReadOnlyList<NativeTrayMenuEntry> AddDeskOSTrayEntries(IReadOnlyList<NativeTrayMenuEntry> entries)
     {
@@ -19,26 +27,50 @@ public partial class App
             return entries;
         }
 
-        var list = entries.ToList();
-        int insertAt = list.FindIndex(entry => entry.IsSeparator);
-        if (insertAt < 0)
+        var added = new List<NativeTrayMenuEntry>();
+        if (manager.IsDeskOSBoardEnabled)
         {
-            insertAt = list.Count;
+            bool collapsed = !manager.HasVisibleWidgets;
+            string shortcut = manager.IsDeskOSBoardHotkeyActive ? "    Win+Shift+D" : string.Empty;
+            added.Add(NativeTrayMenuEntry.Item(
+                TrayCommandDeskOSBoardToggle,
+                LocalizationService.T(collapsed ? "DeskOS.Tray.ExpandBoard" : "DeskOS.Tray.CollapseBoard") + shortcut,
+                collapsed ? "" : "",
+                isEnabled: true,
+                () => RunTrayMenuActionAsync(manager.ToggleDeskOSBoardAsync)));
+            added.Add(NativeTrayMenuEntry.Item(
+                TrayCommandDeskOSBoardEnable,
+                LocalizationService.T("DeskOS.Tray.BoardOff"),
+                "",
+                isEnabled: true,
+                () => RunTrayMenuActionAsync(() => manager.SetDeskOSBoardEnabled(false))));
+        }
+        else
+        {
+            bool allLocked = manager.AreAllWidgetsLocked();
+            added.Add(NativeTrayMenuEntry.Item(
+                TrayCommandDeskOSBoardEnable,
+                LocalizationService.T("DeskOS.Tray.BoardOn"),
+                "",
+                isEnabled: true,
+                () => RunTrayMenuActionAsync(() => manager.SetDeskOSBoardEnabled(true))));
+            added.Add(NativeTrayMenuEntry.Item(
+                TrayCommandDeskOSTidyUp,
+                LocalizationService.T("DeskOS.Tray.TidyUp"),
+                "",
+                isEnabled: !allLocked,
+                () => RunTrayMenuActionAsync(() => { manager.TidyUpWidgets(); })));
+            added.Add(NativeTrayMenuEntry.Item(
+                TrayCommandDeskOSToggleLock,
+                LocalizationService.T(allLocked ? "DeskOS.Tray.UnlockAll" : "DeskOS.Tray.LockAll"),
+                allLocked ? "" : "",
+                isEnabled: true,
+                () => RunTrayMenuActionAsync(() => manager.SetAllWidgetsLocked(!allLocked))));
         }
 
-        bool allLocked = manager.AreAllWidgetsLocked();
-        list.Insert(insertAt, NativeTrayMenuEntry.Item(
-            TrayCommandDeskOSToggleLock,
-            LocalizationService.T(allLocked ? "DeskOS.Tray.UnlockAll" : "DeskOS.Tray.LockAll"),
-            allLocked ? "" : "",
-            isEnabled: true,
-            () => RunTrayMenuActionAsync(() => manager.SetAllWidgetsLocked(!allLocked))));
-        list.Insert(insertAt, NativeTrayMenuEntry.Item(
-            TrayCommandDeskOSTidyUp,
-            LocalizationService.T("DeskOS.Tray.TidyUp"),
-            "",
-            isEnabled: !allLocked,
-            () => RunTrayMenuActionAsync(() => { manager.TidyUpWidgets(); })));
+        var list = entries.ToList();
+        int insertAt = list.FindIndex(entry => entry.IsSeparator);
+        list.InsertRange(insertAt < 0 ? list.Count : insertAt, added);
         return list;
     }
 }

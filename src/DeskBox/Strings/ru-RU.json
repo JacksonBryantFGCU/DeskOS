@@ -5428,5 +5428,9 @@
   "Search.Widget.CompactPrivate": "Приватность включена",
   "DeskOS.Tray.TidyUp": "Tidy up widgets",
   "DeskOS.Tray.LockAll": "Lock all widgets",
-  "DeskOS.Tray.UnlockAll": "Unlock all widgets"
+  "DeskOS.Tray.UnlockAll": "Unlock all widgets",
+  "DeskOS.Tray.CollapseBoard": "Collapse widget board",
+  "DeskOS.Tray.ExpandBoard": "Expand widget board",
+  "DeskOS.Tray.BoardOn": "Turn on widget board",
+  "DeskOS.Tray.BoardOff": "Turn off widget board"
 }
