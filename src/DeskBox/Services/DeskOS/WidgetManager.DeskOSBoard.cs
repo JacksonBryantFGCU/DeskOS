@@ -35,6 +35,7 @@ public sealed partial class WidgetManager
         public string ActiveLayout = DeskOSBoardLayout.Natural;
         public int MemberCount;
         public RectInt32 TabBounds;
+        public RectInt32 PanelBounds;
         public RectInt32 WorkArea;
         public double Scale = 1;
         public bool Raised;
@@ -50,6 +51,8 @@ public sealed partial class WidgetManager
     public bool IsDeskOSBoardCollapsed => _deskOSBoard?.Collapsed == true;
 
     public bool IsDeskOSBoardHotkeyActive => _deskOSBoard?.Chrome?.HotkeyRegistered == true;
+
+    public bool IsDeskOSDrawerHotkeyActive => _deskOSBoard?.Chrome?.DrawerHotkeyRegistered == true;
 
     /// <summary>Starts the board on the UI thread. Safe to call once at startup.</summary>
     public void StartDeskOSBoard(DispatcherQueue queue)
@@ -69,7 +72,8 @@ public sealed partial class WidgetManager
             board.Chrome.PickerRequested += hover => queue.TryEnqueue(() => ShowDeskOSLayoutPicker(hover));
             board.Chrome.LayoutChosen += layout => queue.TryEnqueue(() => SetDeskOSBoardLayout(layout));
             board.Chrome.WidthChosen += percent => queue.TryEnqueue(() => SetDeskOSBoardWidth(percent));
-            App.Log($"[DeskOS.Board] Started enabled={board.Enabled} hotkey={board.Chrome.HotkeyRegistered}");
+            board.Chrome.DrawerRequested += () => queue.TryEnqueue(ToggleDeskOSWidgetDrawer);
+            App.Log($"[DeskOS.Board] Started enabled={board.Enabled} hotkey={board.Chrome.HotkeyRegistered} drawerHotkey={board.Chrome.DrawerHotkeyRegistered}");
         }
         catch (Exception ex)
         {
@@ -422,6 +426,7 @@ public sealed partial class WidgetManager
         {
             IntPtr below = LowestWindow(layout.Keys.Select(id => byId[id].WindowHandle));
             chrome.ShowPanel(panel, scale, below, board.Raised ? board.Tint : null);
+            board.PanelBounds = panel;
             if (board.Raised)
             {
                 chrome.ShowScrim(workArea, board.Tint, chrome.PanelHandle);

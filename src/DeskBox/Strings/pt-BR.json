@@ -5436,5 +5436,21 @@
   "DeskOS.Tray.ExpandBoard": "Expand widget board",
   "DeskOS.Tray.BoardOn": "Turn on widget board",
   "DeskOS.Tray.BoardOff": "Turn off widget board",
-  "DeskOS.Tray.BoardLayouts": "Layouts do painel…"
+  "DeskOS.Tray.BoardLayouts": "Layouts do painel…",
+  "DeskOS.Tray.AddWidgets": "Add widgets…",
+  "DeskOS.Drawer.Title": "Widgets",
+  "DeskOS.Drawer.Close": "Close",
+  "DeskOS.Drawer.SearchPlaceholder": "Search widgets, or describe a new one",
+  "DeskOS.Drawer.SearchLabel": "Search widgets",
+  "DeskOS.Drawer.NoMatch": "No widget matches “{0}”.",
+  "DeskOS.Drawer.Create": "Create “{0}” as a widget",
+  "DeskOS.Drawer.CreateHint": "Opens Widget Studio and builds it from your description.",
+  "DeskOS.Drawer.Add": "Add",
+  "DeskOS.Drawer.Added": "Added",
+  "DeskOS.Drawer.Desc.Clipboard": "Copy history with search",
+  "DeskOS.Drawer.Desc.QuickCapture": "Notes you can jot down fast",
+  "DeskOS.Drawer.Desc.Todo": "Tasks with reminders",
+  "DeskOS.Drawer.Desc.Weather": "Now and the next few hours",
+  "DeskOS.Drawer.Desc.Glance": "Date, calendar and agenda",
+  "DeskOS.Drawer.Desc.Music": "What's playing, with controls"
 }

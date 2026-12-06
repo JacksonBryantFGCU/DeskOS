@@ -15,6 +15,7 @@ public partial class App
     private const int TrayCommandDeskOSBoardToggle = 62;
     private const int TrayCommandDeskOSBoardEnable = 63;
     private const int TrayCommandDeskOSBoardLayouts = 64;
+    private const int TrayCommandDeskOSDrawer = 65;
 
     private void StartDeskOSBoard()
     {
@@ -28,7 +29,15 @@ public partial class App
             return entries;
         }
 
-        var added = new List<NativeTrayMenuEntry>();
+        var added = new List<NativeTrayMenuEntry>
+        {
+            NativeTrayMenuEntry.Item(
+                TrayCommandDeskOSDrawer,
+                LocalizationService.T("DeskOS.Tray.AddWidgets") + (manager.IsDeskOSDrawerHotkeyActive ? "    Alt+A" : string.Empty),
+                "\uE710",
+                isEnabled: true,
+                () => RunTrayMenuActionAsync(manager.ToggleDeskOSWidgetDrawer)),
+        };
         if (manager.IsDeskOSBoardEnabled)
         {
             bool collapsed = !manager.HasVisibleWidgets;

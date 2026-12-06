@@ -37,6 +37,8 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
     private const uint ModWin = 0x0008;
     private const uint ModNoRepeat = 0x4000;
     private const int HotkeyId = 0x0D05;
+    private const int DrawerHotkeyId = 0x0D06;
+    private const uint ModAlt = 0x0001;
     private const int IdcHand = 32649;
     private const uint UlwAlpha = 0x00000002;
 
@@ -99,6 +101,7 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
         {
             s_byWindow[_tab] = this;
             HotkeyRegistered = Win32Helper.RegisterHotKey(_tab, HotkeyId, ModWin | ModNoRepeat, 0xC0 /* ` (VK_OEM_3) */);
+            DrawerHotkeyRegistered = Win32Helper.RegisterHotKey(_tab, DrawerHotkeyId, ModAlt | ModNoRepeat, 0x41 /* A */);
         }
     }
 
@@ -115,6 +118,12 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
     public event Action<int>? WidthChosen;
 
     public bool HotkeyRegistered { get; }
+
+    /// <summary>Alt+A, which opens the widget drawer.</summary>
+    public bool DrawerHotkeyRegistered { get; }
+
+    /// <summary>Raised when Alt+A is pressed.</summary>
+    public event Action? DrawerRequested;
 
     public bool IsPickerOpen => _picker != IntPtr.Zero && Win32Helper.IsWindowVisible(_picker);
 
@@ -284,6 +293,7 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
         if (_tab != IntPtr.Zero)
         {
             _ = Win32Helper.UnregisterHotKey(_tab, HotkeyId);
+            _ = Win32Helper.UnregisterHotKey(_tab, DrawerHotkeyId);
         }
 
         foreach (IntPtr hwnd in new[] { _panel, _tab, _picker, _scrim })
@@ -517,6 +527,9 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
                         return IntPtr.Zero;
                     case WmHotkey when (int)(ulong)wParam == HotkeyId:
                         owner.ToggleRequested?.Invoke();
+                        return IntPtr.Zero;
+                    case WmHotkey when (int)(ulong)wParam == DrawerHotkeyId:
+                        owner.DrawerRequested?.Invoke();
                         return IntPtr.Zero;
                     case WmDestroy:
                         s_byWindow.TryRemove(hWnd, out _);
