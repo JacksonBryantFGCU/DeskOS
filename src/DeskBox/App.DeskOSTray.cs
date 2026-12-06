@@ -4,7 +4,7 @@ namespace DeskBox;
 
 /// <summary>
 /// DeskOS tray additions, inserted after the first block of the tray menu:
-/// widget board collapse/expand and on/off, plus "Tidy up widgets" and
+/// widget board collapse/expand, board layouts and on/off, plus "Tidy up widgets" and
 /// "Lock all widgets" for when the board is off. Also starts the board at launch.
 /// Kept in its own file so upstream DeskBox merges stay small.
 /// </summary>
@@ -14,6 +14,7 @@ public partial class App
     private const int TrayCommandDeskOSToggleLock = 61;
     private const int TrayCommandDeskOSBoardToggle = 62;
     private const int TrayCommandDeskOSBoardEnable = 63;
+    private const int TrayCommandDeskOSBoardLayouts = 64;
 
     private void StartDeskOSBoard()
     {
@@ -38,6 +39,12 @@ public partial class App
                 collapsed ? "" : "",
                 isEnabled: true,
                 () => RunTrayMenuActionAsync(manager.ToggleDeskOSBoardAsync)));
+            added.Add(NativeTrayMenuEntry.Item(
+                TrayCommandDeskOSBoardLayouts,
+                LocalizationService.T("DeskOS.Tray.BoardLayouts"),
+                "",
+                isEnabled: !collapsed,
+                () => RunTrayMenuActionAsync(() => manager.ShowDeskOSLayoutPicker(openedByHover: false))));
             added.Add(NativeTrayMenuEntry.Item(
                 TrayCommandDeskOSBoardEnable,
                 LocalizationService.T("DeskOS.Tray.BoardOff"),

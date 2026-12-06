@@ -4533,6 +4533,9 @@
   "CustomWidget.Template.WorldClock.Name": "Мировое время",
   "CustomWidget.Template.WorldClock.Description": "Мировые часы с индикацией дня и ночи, разницей «Сегодня/Вчера» и подбором времени встреч.",
   "CustomWidget.ApiDocs.Member.tz-zoneid-format-offsethours.Desc": "Перегрузка со смещением: форматирует время через N часов (шаг 0,5, с учётом DST); сочетается с `tzDiffLabel()`, `tzWorkState()`, `tzCity()`",
+  "CustomWidget.Template.CodeDesk.Name": "Код",
+  "CustomWidget.Template.CodeDesk.Description": "Your projects and git repos in one place: open in VS Code Insiders or Windows Terminal, fetch and pull without leaving the desktop.",
+  "CustomWidget.Template.CodeDesk.Tag": "Projects \u00b7 Git",
   "CustomWidget.Template.DevToolbox.Name": "Текстовые инструменты",
   "CustomWidget.Template.DevToolbox.Description": "Инструменты для текста и разработки: подсчёт знаков, очистка пустых строк, регистр, удаление дубликатов, URL/JSON, генератор паролей и UUID.",
   "CustomWidget.Template.DevToolbox.Tag": "Text Cleanup · Format & Encode",
@@ -5432,5 +5435,6 @@
   "DeskOS.Tray.CollapseBoard": "Collapse widget board",
   "DeskOS.Tray.ExpandBoard": "Expand widget board",
   "DeskOS.Tray.BoardOn": "Turn on widget board",
-  "DeskOS.Tray.BoardOff": "Turn off widget board"
+  "DeskOS.Tray.BoardOff": "Turn off widget board",
+  "DeskOS.Tray.BoardLayouts": "Макеты панели…"
 }

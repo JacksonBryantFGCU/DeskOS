@@ -32,7 +32,7 @@ public sealed partial class WidgetManager
         WidgetScreenInfo target)
     {
         var occupied = new List<RectInt32>();
-        foreach (WidgetConfig widget in _settingsService.Settings.Widgets)
+        foreach (WidgetConfig widget in _settingsService.Settings.WidgetLayout.Widgets)
         {
             if (widget.IsDisabled || string.Equals(widget.Id, newWidgetId, StringComparison.Ordinal))
             {
@@ -195,14 +195,14 @@ public sealed partial class WidgetManager
     /// <summary>True when every enabled widget has both position and size locked.</summary>
     public bool AreAllWidgetsLocked()
     {
-        var enabled = _settingsService.Settings.Widgets.Where(widget => !widget.IsDisabled).ToList();
+        var enabled = _settingsService.Settings.WidgetLayout.Widgets.Where(widget => !widget.IsDisabled).ToList();
         return enabled.Count > 0 && enabled.All(widget => widget.IsPositionLocked && widget.IsSizeLocked);
     }
 
     /// <summary>Locks or unlocks position and size of every enabled widget.</summary>
     public void SetAllWidgetsLocked(bool locked)
     {
-        foreach (string id in _settingsService.Settings.Widgets
+        foreach (string id in _settingsService.Settings.WidgetLayout.Widgets
                      .Where(widget => !widget.IsDisabled)
                      .Select(widget => widget.Id)
                      .ToList())
@@ -216,7 +216,7 @@ public sealed partial class WidgetManager
 
     private int DeskOSGap(double scale) =>
         WidgetPositioningService.ToPhysicalPixels(
-            Math.Clamp(_settingsService.Settings.WidgetSnapSpacing, 4, 48) + 8,
+            Math.Clamp(_settingsService.Settings.WidgetShell.WidgetSnapSpacing, 4, 48) + 8,
             scale);
 
     /// <summary>

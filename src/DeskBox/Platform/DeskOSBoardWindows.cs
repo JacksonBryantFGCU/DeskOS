@@ -9,16 +9,24 @@ namespace DeskBox.Platform;
 /// DeskOS widget board chrome, drawn with plain Win32 layered windows (no XAML):
 /// a faint glass panel that sits directly beneath the board widgets in the desktop
 /// band (click-through), a small clickable tab to collapse/expand the board, and the
-/// Win+Shift+D hotkey. All windows are owned by Explorer's SHELLDLL_DefView, like the
+/// Win+Shift+D hotkey, plus a snap-layout style picker (hover or right-click the tab) for
+/// choosing how the board splits its space. All windows are owned by Explorer's SHELLDLL_DefView, like the
 /// widgets themselves, so they share the desktop layer.
 /// </summary>
-internal sealed unsafe class DeskOSBoardWindows : IDisposable
+internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
 {
     private const string WindowClassName = "DeskOSBoardSurface";
     private const uint WmDestroy = 0x0002;
     private const uint WmSetCursor = 0x0020;
     private const uint WmMouseActivate = 0x0021;
     private const uint WmLButtonUp = 0x0202;
+    private const uint WmMouseMove = 0x0200;
+    private const uint WmRButtonUp = 0x0205;
+    private const uint WmTimer = 0x0113;
+    private const nuint TabHoverTimerId = 1;
+    private const nuint PickerPollTimerId = 2;
+    private const uint TabHoverDelayMs = 450;
+    private const uint PickerPollMs = 120;
     private const uint WmHotkey = 0x0312;
     private const int MaNoActivate = 3;
     private const uint WsPopup = 0x80000000;
@@ -39,6 +47,14 @@ internal sealed unsafe class DeskOSBoardWindows : IDisposable
 
     private readonly IntPtr _panel;
     private readonly IntPtr _tab;
+    private readonly IntPtr _picker;
+    private bool _tabHoverArmed;
+    private DeskOSLayoutPickerModel? _pickerModel;
+    private RectInt32 _pickerBounds;
+    private double _pickerScale = 1;
+    private List<PickerHit> _pickerHits = [];
+    private int _pickerHover = -1;
+    private long _pickerLastInsideTicks;
     private RectInt32 _panelRendered;
     private RectInt32 _tabRendered;
     private bool _tabCollapsedRendered;
@@ -54,9 +70,17 @@ internal sealed unsafe class DeskOSBoardWindows : IDisposable
         _tab = CreateWindowExW(
             WsExLayered | WsExToolWindow | WsExNoActivate,
             WindowClassName, "DeskOS Board Tab", WsPopup, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero);
+        _picker = CreateWindowExW(
+            WsExLayered | WsExToolWindow | WsExNoActivate,
+            WindowClassName, "DeskOS Board Layouts", WsPopup, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero);
         if (_panel != IntPtr.Zero)
         {
             s_byWindow[_panel] = this;
+        }
+
+        if (_picker != IntPtr.Zero)
+        {
+            s_byWindow[_picker] = this;
         }
 
         if (_tab != IntPtr.Zero)
@@ -69,7 +93,21 @@ internal sealed unsafe class DeskOSBoardWindows : IDisposable
     /// <summary>Raised (on the window's thread) when the tab is clicked or Win+Shift+D is pressed.</summary>
     public event Action? ToggleRequested;
 
+    /// <summary>Raised when the layout picker should open (hover = opened by hovering the tab).</summary>
+    public event Action<bool>? PickerRequested;
+
+    /// <summary>Raised when a layout tile is chosen in the picker.</summary>
+    public event Action<string>? LayoutChosen;
+
+    /// <summary>Raised when a board-width tile is chosen in the picker (percent of the screen).</summary>
+    public event Action<int>? WidthChosen;
+
     public bool HotkeyRegistered { get; }
+
+    public bool IsPickerOpen => _picker != IntPtr.Zero && Win32Helper.IsWindowVisible(_picker);
+
+    /// <summary>When true, hovering the tab does not open the picker (the board is collapsed).</summary>
+    public bool TabHoverDisabled { get; set; }
 
     public IntPtr PanelHandle => _panel;
 
@@ -83,7 +121,7 @@ internal sealed unsafe class DeskOSBoardWindows : IDisposable
             return;
         }
 
-        foreach (IntPtr hwnd in new[] { _panel, _tab })
+        foreach (IntPtr hwnd in new[] { _panel, _tab, _picker })
         {
             if (hwnd != IntPtr.Zero &&
                 Win32Helper.GetWindowLongPtr(hwnd, Win32Helper.GWLP_HWNDPARENT) != desktopIconView)
@@ -157,7 +195,7 @@ internal sealed unsafe class DeskOSBoardWindows : IDisposable
             _ = Win32Helper.UnregisterHotKey(_tab, HotkeyId);
         }
 
-        foreach (IntPtr hwnd in new[] { _panel, _tab })
+        foreach (IntPtr hwnd in new[] { _panel, _tab, _picker })
         {
             if (hwnd != IntPtr.Zero)
             {
@@ -332,7 +370,29 @@ internal sealed unsafe class DeskOSBoardWindows : IDisposable
                         _ = SetCursor(LoadCursorW(IntPtr.Zero, IdcHand));
                         return 1;
                     case WmLButtonUp when hWnd == owner._tab:
+                        owner.HidePicker();
                         owner.ToggleRequested?.Invoke();
+                        return IntPtr.Zero;
+                    case WmRButtonUp when hWnd == owner._tab:
+                        owner.PickerRequested?.Invoke(false);
+                        return IntPtr.Zero;
+                    case WmMouseMove when hWnd == owner._tab:
+                        owner.ArmTabHover();
+                        return IntPtr.Zero;
+                    case WmTimer when hWnd == owner._tab && wParam == TabHoverTimerId:
+                        owner.OnTabHoverTimer();
+                        return IntPtr.Zero;
+                    case WmSetCursor when hWnd == owner._picker:
+                        _ = SetCursor(LoadCursorW(IntPtr.Zero, IdcHand));
+                        return 1;
+                    case WmMouseMove when hWnd == owner._picker:
+                        owner.OnPickerMouseMove(LowWord(lParam), HighWord(lParam));
+                        return IntPtr.Zero;
+                    case WmLButtonUp when hWnd == owner._picker:
+                        owner.OnPickerClick(LowWord(lParam), HighWord(lParam));
+                        return IntPtr.Zero;
+                    case WmTimer when hWnd == owner._picker && wParam == PickerPollTimerId:
+                        owner.OnPickerPoll();
                         return IntPtr.Zero;
                     case WmHotkey when (int)(ulong)wParam == HotkeyId:
                         owner.ToggleRequested?.Invoke();
@@ -406,6 +466,12 @@ internal sealed unsafe class DeskOSBoardWindows : IDisposable
         public byte SourceConstantAlpha;
         public byte AlphaFormat;
     }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern nuint SetTimer(IntPtr hWnd, nuint nIDEvent, uint uElapse, IntPtr lpTimerFunc);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern int KillTimer(IntPtr hWnd, nuint uIDEvent);
 
     [DllImport("user32.dll", EntryPoint = "RegisterClassExW", ExactSpelling = true, SetLastError = true)]
     private static extern ushort RegisterClassExW(WNDCLASSEXW* lpwcx);

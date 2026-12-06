@@ -4533,6 +4533,9 @@
   "CustomWidget.Template.WorldClock.Name": "Horloge mondiale",
   "CustomWidget.Template.WorldClock.Description": "Horloge mondiale avec contraste jour/nuit, décalage Aujourd'hui/Hier et créneau de réunion optimal.",
   "CustomWidget.ApiDocs.Member.tz-zoneid-format-offsethours.Desc": "Surcharge à décalage : formate l'heure N heures plus tard (pas de 0,5, DST fiable) ; à combiner avec `tzDiffLabel()`, `tzWorkState()`, `tzCity()`",
+  "CustomWidget.Template.CodeDesk.Name": "Code",
+  "CustomWidget.Template.CodeDesk.Description": "Your projects and git repos in one place: open in VS Code Insiders or Windows Terminal, fetch and pull without leaving the desktop.",
+  "CustomWidget.Template.CodeDesk.Tag": "Projects \u00b7 Git",
   "CustomWidget.Template.DevToolbox.Name": "Boîte à outils texte",
   "CustomWidget.Template.DevToolbox.Description": "Outils texte et dev : compteur de mots, nettoyage des lignes vides, casse, dédoublonnage, URL/JSON, mots de passe forts et UUID.",
   "CustomWidget.Template.DevToolbox.Tag": "Text Cleanup · Format & Encode",
@@ -5432,5 +5435,6 @@
   "DeskOS.Tray.CollapseBoard": "Collapse widget board",
   "DeskOS.Tray.ExpandBoard": "Expand widget board",
   "DeskOS.Tray.BoardOn": "Turn on widget board",
-  "DeskOS.Tray.BoardOff": "Turn off widget board"
+  "DeskOS.Tray.BoardOff": "Turn off widget board",
+  "DeskOS.Tray.BoardLayouts": "Dispositions du tableau…"
 }

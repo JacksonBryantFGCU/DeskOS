@@ -23,9 +23,10 @@ public sealed class CustomWidgetTests
     [InlineData(CustomWidgetTemplates.SnippetGridTemplateId)]
     [InlineData(CustomWidgetTemplates.WeatherDeskTemplateId)]
     [InlineData(CustomWidgetTemplates.TodoAgendaTemplateId)]
+    [InlineData(CustomWidgetTemplates.CodeDeskTemplateId)]
     public void BuiltInPresetTemplates_ParseWithoutErrors(string templateId)
     {
-        Assert.Equal(14, CustomWidgetTemplates.BuiltInTemplateIds.Count);
+        Assert.Equal(15, CustomWidgetTemplates.BuiltInTemplateIds.Count);
         CustomWidgetTemplateBundle bundle = CustomWidgetTemplates.GetTemplateBundle(templateId);
         Assert.DoesNotContain("\"i18n\"", bundle.ManifestJson, StringComparison.Ordinal);
         Assert.Equal(13, bundle.Locales.Locales.Count);
@@ -416,7 +417,7 @@ public sealed class CustomWidgetTests
 
         // All 14 built-in presets carry distinct Emoji icons plus distinct Segoe Fluent PUA monochrome fallbacks
         string[] presetIcons = CustomWidgetTemplates.Presets.Select(p => p.IconGlyph).ToArray();
-        Assert.Equal(14, presetIcons.Length);
+        Assert.Equal(15, presetIcons.Length);
         Assert.Equal(presetIcons.Length, presetIcons.Distinct(StringComparer.Ordinal).Count());
         Assert.All(presetIcons, icon =>
         {
@@ -966,6 +967,7 @@ public sealed class CustomWidgetTests
                 CustomWidgetTemplates.CountdownTemplateId,
                 CustomWidgetTemplates.AiPulseTemplateId,
                 CustomWidgetTemplates.WorldClockTemplateId,
+                CustomWidgetTemplates.CodeDeskTemplateId,
                 CustomWidgetTemplates.DevToolboxTemplateId,
                 CustomWidgetTemplates.FocusDialTemplateId,
                 CustomWidgetTemplates.SnippetGridTemplateId,

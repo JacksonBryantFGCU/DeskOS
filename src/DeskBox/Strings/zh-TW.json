@@ -4533,6 +4533,9 @@
   "CustomWidget.Template.WorldClock.Name": "世界時鐘",
   "CustomWidget.Template.WorldClock.Description": "直觀區分晝夜明暗與今天/昨天時差的世界時鐘，內建跨時區會議與聯絡黃金時段推演。",
   "CustomWidget.ApiDocs.Member.tz-zoneid-format-offsethours.Desc": "推演偏移多載：把目前時刻前推 N 小時再格式化（支援 0.5 步進，DST 自動換算），配套 `tzDiffLabel()`、`tzWorkState()`、`tzCity()` 語義助手",
+  "CustomWidget.Template.CodeDesk.Name": "程式碼",
+  "CustomWidget.Template.CodeDesk.Description": "Your projects and git repos in one place: open in VS Code Insiders or Windows Terminal, fetch and pull without leaving the desktop.",
+  "CustomWidget.Template.CodeDesk.Tag": "Projects \u00b7 Git",
   "CustomWidget.Template.DevToolbox.Name": "文本工具箱",
   "CustomWidget.Template.DevToolbox.Description": "兼顧日常辦公與開發除錯的文本小工具：支援字數統計、空行清理、大小寫與行去重、網址亂碼還原、JSON 格式化、JWT 解析、強密碼與 UUID 產生。",
   "CustomWidget.Template.DevToolbox.Tag": "辦公文本整理 · 編碼轉換",
@@ -5432,5 +5435,6 @@
   "DeskOS.Tray.CollapseBoard": "Collapse widget board",
   "DeskOS.Tray.ExpandBoard": "Expand widget board",
   "DeskOS.Tray.BoardOn": "Turn on widget board",
-  "DeskOS.Tray.BoardOff": "Turn off widget board"
+  "DeskOS.Tray.BoardOff": "Turn off widget board",
+  "DeskOS.Tray.BoardLayouts": "看板版面配置…"
 }

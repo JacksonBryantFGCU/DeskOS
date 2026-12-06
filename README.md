@@ -15,11 +15,11 @@
 
 DeskOS keeps everything DeskBox does (file boxes, clipboard history, global search, todos, quick notes, capsules, custom widgets) and tunes it for software development:
 
-- **Coding widgets:** project launcher, git status board, script runner, Claude Code progress HUD, GitHub panel, ports and Docker panels.
-- **Search as a launcher:** project and command scopes in the Alt+D popup, aimed at replacing Raycast-style tools.
-- **Editor and terminal actions:** open folders in VS Code Insiders or Windows Terminal straight from desktop boxes.
+- **Widget board:** widgets snap into a right-side board with a faint glass panel. Hover or right-click the board's edge tab to pick a layout, like Windows snap layouts: with three widgets, for example, one full-height column on the left and two stacked on the right. Widgets resize to fill the board, and the layout is remembered for each widget count. You can also pick the board width. Win+Shift+D collapses the board to the tab and brings it back.
+- **Code widget:** a built-in widget with Projects and Git tabs. Projects lists your project folders newest first, opening them in VS Code Insiders, Windows Terminal or File Explorer. Git shows changes and ahead/behind status for each repo, with fetch and fast-forward pull buttons. Add it from *Add widget*; DeskOS asks once before it runs PowerShell and git.
+- **Planned:** a Claude Code progress HUD, a script runner, and project and command scopes in the Alt+D search popup, aimed at replacing Raycast-style tools.
 
-Status: early development, no installer published yet.
+Status: early development. Installers are on the [Releases](https://github.com/JacksonBryantFGCU/DeskOS/releases) page. They are not code-signed yet, so Windows SmartScreen shows a warning; choose *More info*, then *Run anyway*.
 
 ## Build from source
 
@@ -39,11 +39,12 @@ Four tests are known to fail outside UTC+8 or on PCs without a `D:` drive; they 
 
 | Area | DeskOS |
 | --- | --- |
-| Name and icons | DeskOS name and its own placeholder mark; DeskBox logos removed |
+| Name and icons | DeskOS name and its own logo; DeskBox logos removed |
 | Updates | Checked against this repository's GitHub releases |
 | Widget catalog and AI prompts | Loaded from this repository's `catalog/` folder |
 | Feedback, website, donation, author pages | Removed from Settings; upstream feedback API disabled |
-| Installer | Own app ID, so it never upgrades or removes an official DeskBox install |
+| Installer | Own app ID and install folder, so it never upgrades or removes an official DeskBox install |
+| Desktop layout | New widgets go to a free spot; the widget board arranges and sizes them automatically |
 
 The original DeskBox README is kept as [README.upstream.md](README.upstream.md).
 

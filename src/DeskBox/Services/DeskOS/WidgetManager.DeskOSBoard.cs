@@ -10,12 +10,17 @@ namespace DeskBox.Services;
 /// widget appears, disappears or is resized; dropping a dragged widget reorders it.
 /// A faint glass panel sits behind the widgets, and a small tab (or Win+Shift+D) collapses
 /// the board into a slim edge tab and expands it again. Locked widgets stay free.
+/// Board layouts (hover or right-click the tab) size the widgets to fill the board, like
+/// Windows snap layouts: for example with three widgets, one full-height column on the
+/// left and two stacked on the right. The chosen layout is remembered per widget count.
 /// Kept in its own file so upstream DeskBox merges stay small.
 /// </summary>
 public sealed partial class WidgetManager
 {
     private const string DeskOSBoardStateFileName = "deskos-board.txt";
     private DeskOSBoardState? _deskOSBoard;
+    private const int DefaultDeskOSBoardWidthPercent = 34;
+    private static readonly int[] DeskOSBoardWidths = [25, 34, 42, 50];
 
     private sealed class DeskOSBoardState
     {
@@ -24,6 +29,14 @@ public sealed partial class WidgetManager
         public bool Busy;
         public List<string> Order = [];
         public Dictionary<string, RectInt32> Assigned = new(StringComparer.Ordinal);
+        public Dictionary<string, RectInt32> Settled = new(StringComparer.Ordinal);
+        public Dictionary<int, string> Layouts = [];
+        public int WidthPercent = DefaultDeskOSBoardWidthPercent;
+        public string ActiveLayout = DeskOSBoardLayout.Natural;
+        public int MemberCount;
+        public RectInt32 TabBounds;
+        public RectInt32 WorkArea;
+        public double Scale = 1;
         public DeskOSBoardWindows? Chrome;
         public DispatcherQueueTimer? Timer;
         public DispatcherQueue? Queue;
@@ -50,6 +63,9 @@ public sealed partial class WidgetManager
         {
             board.Chrome = new DeskOSBoardWindows();
             board.Chrome.ToggleRequested += () => queue.TryEnqueue(() => _ = ToggleDeskOSBoardAsync());
+            board.Chrome.PickerRequested += hover => queue.TryEnqueue(() => ShowDeskOSLayoutPicker(hover));
+            board.Chrome.LayoutChosen += layout => queue.TryEnqueue(() => SetDeskOSBoardLayout(layout));
+            board.Chrome.WidthChosen += percent => queue.TryEnqueue(() => SetDeskOSBoardWidth(percent));
             App.Log($"[DeskOS.Board] Started enabled={board.Enabled} hotkey={board.Chrome.HotkeyRegistered}");
         }
         catch (Exception ex)
@@ -73,10 +89,12 @@ public sealed partial class WidgetManager
         board.Enabled = enabled;
         board.Collapsed = false;
         board.Assigned.Clear();
+        board.Settled.Clear();
         if (!enabled)
         {
             board.Chrome?.HidePanel();
             board.Chrome?.HideTab();
+            board.Chrome?.HidePicker();
         }
 
         SaveDeskOSBoardState(board);
@@ -101,6 +119,7 @@ public sealed partial class WidgetManager
         if (board.Collapsed)
         {
             board.Chrome?.HidePanel();
+            board.Chrome?.HidePicker();
         }
 
         board.Busy = true;
@@ -159,10 +178,15 @@ public sealed partial class WidgetManager
             .Where(window => window.Visible && window.WindowHandle != IntPtr.Zero)
             .ToList();
 
+        board.WorkArea = workArea;
+        board.Scale = scale;
         if (board.Collapsed || visible.Count == 0)
         {
             chrome.HidePanel();
-            chrome.ShowTab(EdgeTabBounds(workArea, scale), scale, collapsed: true, IntPtr.Zero);
+            chrome.HidePicker();
+            chrome.TabHoverDisabled = true;
+            board.TabBounds = EdgeTabBounds(workArea, scale);
+            chrome.ShowTab(board.TabBounds, scale, collapsed: true, IntPtr.Zero);
             if (visible.Count > 0 && board.Collapsed)
             {
                 // Widgets were brought back some other way (F7, tray, double-click).
@@ -186,13 +210,18 @@ public sealed partial class WidgetManager
                 !window.IsCompactArrangementActive &&
                 CenterInside(window.CoordinatedMoveBounds, workArea))
             .ToList();
+        board.MemberCount = members.Count;
         if (members.Count == 0)
         {
             chrome.HidePanel();
-            chrome.ShowTab(EdgeTabBounds(workArea, scale), scale, collapsed: false, IntPtr.Zero);
+            chrome.HidePicker();
+            chrome.TabHoverDisabled = true;
+            board.TabBounds = EdgeTabBounds(workArea, scale);
+            chrome.ShowTab(board.TabBounds, scale, collapsed: false, IntPtr.Zero);
             return;
         }
 
+        chrome.TabHoverDisabled = false;
         var byId = new Dictionary<string, IDesktopWidgetWindow>(StringComparer.Ordinal);
         foreach (IDesktopWidgetWindow window in members)
         {
@@ -203,22 +232,22 @@ public sealed partial class WidgetManager
         List<string> order = board.Order.Where(byId.ContainsKey).ToList();
         foreach (IDesktopWidgetWindow newcomer in members
                      .Where(window => !order.Contains(window.Config.Id))
-                     .OrderByDescending(window => window.CoordinatedMoveBounds.X + window.CoordinatedMoveBounds.Width)
+                     .OrderBy(window => window.CoordinatedMoveBounds.X)
                      .ThenBy(window => window.CoordinatedMoveBounds.Y))
         {
             order.Add(newcomer.Config.Id);
         }
 
-        // A member that was dragged (same size, different spot than its slot) gets reordered.
+        // A member that was dragged (same size, different spot than where it settled) gets reordered.
         string? dragged = null;
         int bestShift = 0;
         foreach (string id in order)
         {
-            if (board.Assigned.TryGetValue(id, out RectInt32 slot))
+            if (board.Settled.TryGetValue(id, out RectInt32 settled))
             {
                 RectInt32 now = byId[id].CoordinatedMoveBounds;
-                int shift = Math.Abs(now.X - slot.X) + Math.Abs(now.Y - slot.Y);
-                if (now.Width == slot.Width && now.Height == slot.Height && shift > bestShift && shift > 8)
+                int shift = Math.Abs(now.X - settled.X) + Math.Abs(now.Y - settled.Y);
+                if (now.Width == settled.Width && now.Height == settled.Height && shift > bestShift && shift > 8)
                 {
                     dragged = id;
                     bestShift = shift;
@@ -230,7 +259,7 @@ public sealed partial class WidgetManager
         {
             order.Remove(dragged);
             RectInt32 drop = byId[dragged].CoordinatedMoveBounds;
-            Dictionary<string, RectInt32> without = ComputeDeskOSBoardLayout(order, byId, workArea, scale);
+            Dictionary<string, RectInt32> without = PlanDeskOSBoard(board, order, byId, workArea, scale, out _, out _);
             int insertAt = order.Count;
             double best = double.MaxValue;
             for (int index = 0; index < order.Count; index++)
@@ -254,51 +283,218 @@ public sealed partial class WidgetManager
             order.Insert(Math.Clamp(insertAt, 0, order.Count), dragged);
         }
 
-        Dictionary<string, RectInt32> layout = ComputeDeskOSBoardLayout(order, byId, workArea, scale);
-        var targets = new List<CoordinatedMoveTarget>();
+        Dictionary<string, RectInt32> layout = PlanDeskOSBoard(board, order, byId, workArea, scale, out RectInt32 panel, out string activeLayout);
+        board.ActiveLayout = activeLayout;
+        bool fill = activeLayout != DeskOSBoardLayout.Natural;
+        var moves = new List<CoordinatedMoveTarget>();
+        var resizes = new List<(IDesktopWidgetWindow Window, RectInt32 Target)>();
+        var assigned = new Dictionary<string, RectInt32>(StringComparer.Ordinal);
         foreach ((string id, RectInt32 slot) in layout)
         {
             IDesktopWidgetWindow window = byId[id];
             RectInt32 now = window.CoordinatedMoveBounds;
-            if (Math.Abs(now.X - slot.X) > 1 || Math.Abs(now.Y - slot.Y) > 1)
+            RectInt32 target = fill && window.CanDeskOSResize
+                ? slot
+                : new RectInt32(slot.X, slot.Y, now.Width, now.Height);
+            assigned[id] = target;
+
+            // Already tried this exact target and the widget settled where it is (for example
+            // its minimum size is larger than the slot): leave it alone instead of retrying.
+            if (board.Assigned.TryGetValue(id, out RectInt32 previous) && previous.Equals(target) &&
+                board.Settled.TryGetValue(id, out RectInt32 settled) && settled.Equals(now))
             {
-                targets.Add(new CoordinatedMoveTarget(new CoordinatedMoveEntry(window, now, IsSource: false), slot));
+                continue;
+            }
+
+            bool sizeDiffers = Math.Abs(now.Width - target.Width) > 1 || Math.Abs(now.Height - target.Height) > 1;
+            bool positionDiffers = Math.Abs(now.X - target.X) > 1 || Math.Abs(now.Y - target.Y) > 1;
+            if (sizeDiffers)
+            {
+                resizes.Add((window, target));
+            }
+            else if (positionDiffers)
+            {
+                moves.Add(new CoordinatedMoveTarget(new CoordinatedMoveEntry(window, now, IsSource: false), target));
             }
         }
 
-        if (targets.Count > 0)
+        if (moves.Count > 0)
         {
-            ApplyDeskOSTargets(targets, "Board");
+            ApplyDeskOSTargets(moves, "Board");
         }
 
-        // Remember order (keep widgets that are currently hidden at the end) and slots.
+        if (resizes.Count > 0)
+        {
+            foreach ((IDesktopWidgetWindow window, RectInt32 target) in resizes)
+            {
+                try
+                {
+                    window.ApplyDeskOSBoardBounds(target);
+                }
+                catch (Exception ex)
+                {
+                    App.Log($"[DeskOS.Board] Resize failed hwnd=0x{window.WindowHandle.ToInt64():X}: {ex.Message}");
+                }
+            }
+
+            _settingsService.UpdateWidgetsBatch(resizes.Select(entry => entry.Window.Config), notifySubscribers: false);
+            NoteWidgetWindowsMoved();
+            RefreshCapsuleBarLayout();
+            App.Log($"[DeskOS.Board] Sized {resizes.Count} widget(s) to layout {activeLayout}");
+        }
+
+        // Remember order (keep widgets that are currently hidden at the end), targets and where each settled.
         List<string> remembered = order.Concat(board.Order.Where(id => !order.Contains(id))).ToList();
         bool orderChanged = !remembered.SequenceEqual(board.Order);
         board.Order = remembered;
-        board.Assigned = layout;
+        board.Assigned = assigned;
+        board.Settled = layout.Keys.ToDictionary(id => id, id => byId[id].CoordinatedMoveBounds, StringComparer.Ordinal);
         if (orderChanged)
         {
             SaveDeskOSBoardState(board);
         }
 
-        // Panel: full-height sidebar from the left-most column to the right edge.
         if (layout.Count > 0)
         {
-            int pad = WidgetPositioningService.ToPhysicalPixels(12, scale);
-            int margin = WidgetPositioningService.ToPhysicalPixels(10, scale);
-            int left = layout.Values.Min(rect => rect.X) - pad;
-            int right = workArea.X + workArea.Width - margin;
-            var panel = new RectInt32(left, workArea.Y + margin, right - left, workArea.Height - 2 * margin);
             IntPtr below = LowestWindow(layout.Keys.Select(id => byId[id].WindowHandle));
             chrome.ShowPanel(panel, scale, below);
             int tabW = WidgetPositioningService.ToPhysicalPixels(16, scale);
             int tabH = WidgetPositioningService.ToPhysicalPixels(72, scale);
-            chrome.ShowTab(
-                new RectInt32(panel.X - tabW - WidgetPositioningService.ToPhysicalPixels(2, scale), panel.Y + (panel.Height - tabH) / 2, tabW, tabH),
-                scale,
-                collapsed: false,
-                below);
+            board.TabBounds = new RectInt32(
+                panel.X - tabW - WidgetPositioningService.ToPhysicalPixels(2, scale),
+                panel.Y + (panel.Height - tabH) / 2,
+                tabW,
+                tabH);
+            chrome.ShowTab(board.TabBounds, scale, collapsed: false, below);
         }
+    }
+
+    /// <summary>
+    /// Where every board widget goes. With a fill layout the board is a fixed-width sidebar and
+    /// the widgets are sized to its slots; with the natural layout widgets keep their sizes and
+    /// stack in right-aligned columns. Also returns the glass panel rectangle and the layout used.
+    /// </summary>
+    private Dictionary<string, RectInt32> PlanDeskOSBoard(
+        DeskOSBoardState board,
+        IReadOnlyList<string> order,
+        IReadOnlyDictionary<string, IDesktopWidgetWindow> byId,
+        RectInt32 workArea,
+        double scale,
+        out RectInt32 panel,
+        out string activeLayout)
+    {
+        int margin = WidgetPositioningService.ToPhysicalPixels(10, scale);
+        int pad = WidgetPositioningService.ToPhysicalPixels(12, scale);
+        int gap = DeskOSGap(scale);
+        int panelWidth = Math.Max(
+            WidgetPositioningService.ToPhysicalPixels(280, scale),
+            (int)Math.Round(workArea.Width * board.WidthPercent / 100.0));
+        panelWidth = Math.Min(panelWidth, workArea.Width - 2 * margin);
+        panel = new RectInt32(
+            workArea.X + workArea.Width - margin - panelWidth,
+            workArea.Y + margin,
+            panelWidth,
+            workArea.Height - 2 * margin);
+        var area = new RectInt32(panel.X + pad, panel.Y + pad, panel.Width - 2 * pad, panel.Height - 2 * pad);
+
+        int floorW = WidgetPositioningService.ToPhysicalPixels(160, scale);
+        int floorH = WidgetPositioningService.ToPhysicalPixels(100, scale);
+        var minimums = order.Select(id =>
+        {
+            IDesktopWidgetWindow window = byId[id];
+            if (!window.CanDeskOSResize)
+            {
+                RectInt32 own = window.CoordinatedMoveBounds;
+                return new SizeInt32(own.Width, own.Height);
+            }
+
+            SizeInt32 min = window.DeskOSMinimumSize;
+            return new SizeInt32(Math.Max(min.Width, floorW), Math.Max(min.Height, floorH));
+        }).ToList();
+
+        board.Layouts.TryGetValue(order.Count, out string? preferred);
+        activeLayout = DeskOSBoardLayout.Resolve(preferred, area, gap, minimums);
+        if (activeLayout != DeskOSBoardLayout.Natural)
+        {
+            RectInt32[] slots = DeskOSBoardLayout.Compute(area, activeLayout, gap);
+            var fillLayout = new Dictionary<string, RectInt32>(StringComparer.Ordinal);
+            for (int index = 0; index < order.Count && index < slots.Length; index++)
+            {
+                fillLayout[order[index]] = slots[index];
+            }
+
+            return fillLayout;
+        }
+
+        Dictionary<string, RectInt32> natural = ComputeDeskOSBoardLayout(order, byId, workArea, scale);
+        if (natural.Count > 0)
+        {
+            int left = natural.Values.Min(rect => rect.X) - pad;
+            int right = workArea.X + workArea.Width - margin;
+            panel = new RectInt32(left, workArea.Y + margin, right - left, workArea.Height - 2 * margin);
+        }
+
+        return natural;
+    }
+
+    /// <summary>Opens the snap-layout style picker next to the board tab.</summary>
+    public void ShowDeskOSLayoutPicker(bool openedByHover)
+    {
+        if (_deskOSBoard is not { } board || board.Chrome is not { } chrome)
+        {
+            return;
+        }
+
+        if (!board.Enabled)
+        {
+            SetDeskOSBoardEnabled(true);
+        }
+
+        if (board.Collapsed || board.MemberCount == 0)
+        {
+            return;
+        }
+
+        var layouts = DeskOSBoardLayout.Candidates(board.MemberCount).ToList();
+        layouts.Add(DeskOSBoardLayout.Natural);
+        chrome.ShowPicker(
+            board.TabBounds,
+            board.WorkArea,
+            board.Scale,
+            new DeskOSLayoutPickerModel(layouts, board.ActiveLayout, DeskOSBoardWidths, board.WidthPercent, openedByHover));
+    }
+
+    public void SetDeskOSBoardLayout(string layout)
+    {
+        if (_deskOSBoard is not { } board)
+        {
+            return;
+        }
+
+        int count = layout == DeskOSBoardLayout.Natural ? board.MemberCount : DeskOSBoardLayout.CountOf(layout);
+        if (count <= 0)
+        {
+            return;
+        }
+
+        board.Layouts[count] = layout;
+        board.Assigned.Clear();
+        SaveDeskOSBoardState(board);
+        App.Log($"[DeskOS.Board] Layout for {count} widget(s) set to {layout}");
+        DeskOSBoardTick();
+    }
+
+    public void SetDeskOSBoardWidth(int percent)
+    {
+        if (_deskOSBoard is not { } board)
+        {
+            return;
+        }
+
+        board.WidthPercent = Math.Clamp(percent, 15, 60);
+        board.Assigned.Clear();
+        SaveDeskOSBoardState(board);
+        DeskOSBoardTick();
     }
 
     /// <summary>Right-aligned masonry columns, filling top to bottom, then leftward.</summary>
@@ -512,6 +708,16 @@ public sealed partial class WidgetManager
                 {
                     board.Order = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
                 }
+                else if (key == "width" && int.TryParse(value, out int percent))
+                {
+                    board.WidthPercent = Math.Clamp(percent, 15, 60);
+                }
+                else if (key.StartsWith("layout.", StringComparison.Ordinal) &&
+                         int.TryParse(key["layout.".Length..], out int count) &&
+                         (value == DeskOSBoardLayout.Natural || DeskOSBoardLayout.CountOf(value) == count))
+                {
+                    board.Layouts[count] = value;
+                }
             }
         }
         catch (Exception ex)
@@ -526,10 +732,14 @@ public sealed partial class WidgetManager
         {
             string path = DeskOSBoardStatePath();
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllLines(path, [
+            var lines = new List<string>
+            {
                 $"enabled={(board.Enabled ? 1 : 0)}",
                 $"order={string.Join(',', board.Order)}",
-            ]);
+                $"width={board.WidthPercent}",
+            };
+            lines.AddRange(board.Layouts.OrderBy(pair => pair.Key).Select(pair => $"layout.{pair.Key}={pair.Value}"));
+            File.WriteAllLines(path, lines);
         }
         catch (Exception ex)
         {

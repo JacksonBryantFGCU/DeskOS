@@ -4533,6 +4533,9 @@
   "CustomWidget.Template.WorldClock.Name": "Weltuhr",
   "CustomWidget.Template.WorldClock.Description": "Weltuhr mit Tag-/Nacht-Kontrast, Heute/Gestern-Zeitversatz und 24h-Besprechungsplaner.",
   "CustomWidget.ApiDocs.Member.tz-zoneid-format-offsethours.Desc": "Offset-Überladung formatiert die Uhrzeit N Stunden ab jetzt (0,5er-Schritte, DST-sicher); kombinierbar mit `tzDiffLabel()`, `tzWorkState()`, `tzCity()`",
+  "CustomWidget.Template.CodeDesk.Name": "Code",
+  "CustomWidget.Template.CodeDesk.Description": "Your projects and git repos in one place: open in VS Code Insiders or Windows Terminal, fetch and pull without leaving the desktop.",
+  "CustomWidget.Template.CodeDesk.Tag": "Projects \u00b7 Git",
   "CustomWidget.Template.DevToolbox.Name": "Text- & Dev-Werkzeuge",
   "CustomWidget.Template.DevToolbox.Description": "Text- und Entwickler-Werkzeugkasten: Zeichenzähler, Leerzeilen bereinigen, Groß-/Kleinschreibung, Duplikate entfernen, URL/JSON, Passwort & UUID.",
   "CustomWidget.Template.DevToolbox.Tag": "Text Cleanup · Format & Encode",
@@ -5432,5 +5435,6 @@
   "DeskOS.Tray.CollapseBoard": "Collapse widget board",
   "DeskOS.Tray.ExpandBoard": "Expand widget board",
   "DeskOS.Tray.BoardOn": "Turn on widget board",
-  "DeskOS.Tray.BoardOff": "Turn off widget board"
+  "DeskOS.Tray.BoardOff": "Turn off widget board",
+  "DeskOS.Tray.BoardLayouts": "Board-Layouts…"
 }

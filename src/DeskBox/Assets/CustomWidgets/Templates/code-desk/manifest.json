@@ -1,0 +1,467 @@
+{
+  "schemaVersion": 1,
+  "id": "deskbox.code-desk",
+  "name": "${$i18n.widgetName}",
+  "version": "1.0.0",
+  "author": "DeskBox",
+  "origin": "official",
+  "description": "${$i18n.widgetDescription}",
+  "icon": "💻",
+  "minSize": {
+    "width": 280,
+    "height": 260
+  },
+  "defaultSize": {
+    "width": 360,
+    "height": 440
+  },
+  "script": {
+    "entry": "logic.js",
+    "tickIntervalMs": 0
+  },
+  "settings": [
+    {
+      "key": "projectsDir",
+      "type": "text",
+      "label": "${$i18n.setFolder}",
+      "default": "%USERPROFILE%\\Documents",
+      "placeholder": "C:\\Users\\you\\code"
+    },
+    {
+      "key": "onlyAttention",
+      "type": "toggle",
+      "label": "${$i18n.setOnlyAttention}",
+      "default": false
+    }
+  ],
+  "state": {
+    "activeTab": "projects",
+    "query": "",
+    "projectsRaw": "",
+    "reposRaw": "",
+    "lastResult": ""
+  },
+  "sources": [
+    {
+      "id": "projectScan",
+      "type": "command",
+      "executable": "powershell.exe",
+      "workingDirectory": "${$settings.projectsDir}",
+      "arguments": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference='SilentlyContinue'; @(Get-ChildItem -LiteralPath $PWD -Directory | Where-Object { $_.Name -notlike '_*' -and $_.Name -notlike '.*' } | Sort-Object LastWriteTime -Descending | Select-Object -First 40 | ForEach-Object { $f=$_.FullName; $b=''; $h=Join-Path $f '.git\\HEAD'; if (Test-Path $h) { $l=Get-Content $h -TotalCount 1; if ($l -like 'ref: refs/heads/*') { $b=$l.Substring(16) } else { $b='detached' } }; $k=''; if (Test-Path (Join-Path $f 'package.json')) { $k='node' } elseif ((Test-Path (Join-Path $f 'pyproject.toml')) -or (Test-Path (Join-Path $f 'requirements.txt'))) { $k='python' } elseif (Get-ChildItem -LiteralPath $f -Filter *.sln* -File | Select-Object -First 1) { $k='dotnet' } elseif (Test-Path (Join-Path $f 'Cargo.toml')) { $k='rust' } elseif (Test-Path (Join-Path $f 'go.mod')) { $k='go' }; [pscustomobject]@{ n=$_.Name; p=$f; t=$_.LastWriteTime.ToString('o'); b=$b; k=$k } }) | ConvertTo-Json -Compress"
+      ],
+      "stateKey": "projectsRaw",
+      "intervalMs": 120000
+    },
+    {
+      "id": "repoScan",
+      "type": "command",
+      "executable": "powershell.exe",
+      "workingDirectory": "${$settings.projectsDir}",
+      "arguments": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference='SilentlyContinue'; @(Get-ChildItem -LiteralPath $PWD -Directory | Where-Object { Test-Path (Join-Path $_.FullName '.git') } | Sort-Object LastWriteTime -Descending | Select-Object -First 15 | ForEach-Object { $f=$_.FullName; $s=& git -C $f status --porcelain=v2 --branch 2>$null; $b=''; $a=0; $bh=0; $c=0; $up=$false; foreach ($l in $s) { if ($l -like '# branch.head *') { $b=$l.Substring(14) } elseif ($l -like '# branch.upstream *') { $up=$true } elseif ($l -like '# branch.ab *') { $p=$l.Substring(12).Split(' '); $a=[int]$p[0].TrimStart('+'); $bh=[int]$p[1].TrimStart('-') } elseif ($l -and $l -notlike '#*') { $c++ } }; [pscustomobject]@{ n=$_.Name; p=$f; b=$b; a=$a; bh=$bh; c=$c; up=$up } }) | ConvertTo-Json -Compress"
+      ],
+      "stateKey": "reposRaw",
+      "intervalMs": 90000,
+      "timeoutMs": 60000
+    }
+  ],
+  "capsule": {
+    "title": "${$i18n.widgetName}",
+    "summary": "${$computed.capsuleSummary}",
+    "glyph": "💻",
+    "badge": "${$computed.attentionBadge}",
+    "primaryAction": {
+      "icon": "refresh",
+      "tooltip": "${$i18n.rescanReposTip}",
+      "onClick": {
+        "type": "source.refresh",
+        "targetId": "repoScan"
+      }
+    }
+  },
+  "root": "main",
+  "elements": {
+    "main": {
+      "type": "Tabs",
+      "bind": "state.activeTab",
+      "padding": "12",
+      "spacing": 8,
+      "children": [
+        "projects",
+        "git"
+      ]
+    },
+    "projects": {
+      "type": "Stack",
+      "title": "${$i18n.tabProjects}",
+      "spacing": 8,
+      "children": [
+        "projects_toolbar",
+        "project_list",
+        "projects_status"
+      ]
+    },
+    "projects_toolbar": {
+      "type": "Grid",
+      "columns": "*,Auto",
+      "columnSpacing": 6,
+      "children": [
+        "project_filter",
+        "btn_rescan_projects"
+      ]
+    },
+    "project_filter": {
+      "type": "Input",
+      "column": 0,
+      "bind": "state.query",
+      "placeholder": "${$i18n.filterPlaceholder}",
+      "onChange": {
+        "type": "script.run",
+        "fn": "refreshView"
+      }
+    },
+    "btn_rescan_projects": {
+      "type": "IconButton",
+      "column": 1,
+      "icon": "refresh",
+      "size": 28,
+      "variant": "subtle",
+      "tooltip": "${$i18n.rescanProjectsTip}",
+      "verticalAlignment": "center",
+      "onClick": {
+        "type": "source.refresh",
+        "targetId": "projectScan"
+      }
+    },
+    "project_list": {
+      "type": "List",
+      "variant": "divided",
+      "items": "${$computed.projectRows}",
+      "emptyState": {
+        "icon": "folder",
+        "title": "${$computed.projectsEmptyTitle}",
+        "subtitle": "${$computed.projectsEmptySubtitle}"
+      },
+      "itemTemplate": "project_row",
+      "hoverActions": [
+        "btn_project_terminal",
+        "btn_project_explorer",
+        "btn_project_copy"
+      ]
+    },
+    "project_row": {
+      "type": "Grid",
+      "columns": "Auto,*",
+      "columnSpacing": 10,
+      "padding": "0,3",
+      "onClick": {
+        "type": "launcher.open",
+        "url": "${$item.uri}"
+      },
+      "children": [
+        "project_kind",
+        "project_text"
+      ]
+    },
+    "project_kind": {
+      "type": "Badge",
+      "column": 0,
+      "text": "${$item.kindLabel}",
+      "tone": "${$item.kindTone}",
+      "verticalAlignment": "center"
+    },
+    "project_text": {
+      "type": "Stack",
+      "column": 1,
+      "spacing": 1,
+      "children": [
+        "project_name",
+        "project_meta"
+      ]
+    },
+    "project_name": {
+      "type": "Text",
+      "text": "${$item.title}",
+      "style": "bodyStrong",
+      "maxLines": 1
+    },
+    "project_meta": {
+      "type": "Text",
+      "text": "${$item.meta}",
+      "style": "caption",
+      "color": "muted",
+      "maxLines": 1
+    },
+    "btn_project_terminal": {
+      "type": "IconButton",
+      "icon": "terminal",
+      "size": 24,
+      "variant": "subtle",
+      "tooltip": "${$i18n.terminalTip}",
+      "onClick": {
+        "type": "command.run",
+        "id": "openTerminal",
+        "executable": "wt.exe",
+        "arguments": [
+          "-d",
+          "${$item.path}"
+        ]
+      }
+    },
+    "btn_project_explorer": {
+      "type": "IconButton",
+      "icon": "folder-open",
+      "size": 24,
+      "variant": "subtle",
+      "tooltip": "${$i18n.explorerTip}",
+      "onClick": {
+        "type": "file.open",
+        "path": "${$item.path}"
+      }
+    },
+    "btn_project_copy": {
+      "type": "IconButton",
+      "icon": "copy",
+      "size": 24,
+      "variant": "subtle",
+      "tooltip": "${$i18n.copyPathTip}",
+      "onClick": [
+        {
+          "type": "clipboard.copy",
+          "text": "${$item.path}"
+        },
+        {
+          "type": "toast.show",
+          "message": "${$i18n.pathCopied}"
+        }
+      ]
+    },
+    "projects_status": {
+      "type": "Text",
+      "text": "${$computed.projectsStatus}",
+      "style": "caption",
+      "color": "muted",
+      "maxLines": 1
+    },
+    "git": {
+      "type": "Stack",
+      "title": "${$i18n.tabGit}",
+      "spacing": 8,
+      "children": [
+        "git_header",
+        "repo_list",
+        "git_result"
+      ]
+    },
+    "git_header": {
+      "type": "Grid",
+      "columns": "*,Auto",
+      "columnSpacing": 6,
+      "children": [
+        "repo_summary",
+        "btn_rescan_repos"
+      ]
+    },
+    "repo_summary": {
+      "type": "Text",
+      "column": 0,
+      "text": "${$computed.repoSummary}",
+      "style": "caption",
+      "color": "secondary",
+      "verticalAlignment": "center",
+      "maxLines": 1
+    },
+    "btn_rescan_repos": {
+      "type": "IconButton",
+      "column": 1,
+      "icon": "refresh",
+      "size": 28,
+      "variant": "subtle",
+      "tooltip": "${$i18n.rescanReposTip}",
+      "onClick": {
+        "type": "source.refresh",
+        "targetId": "repoScan"
+      }
+    },
+    "repo_list": {
+      "type": "List",
+      "variant": "divided",
+      "items": "${$computed.repoRows}",
+      "emptyState": {
+        "icon": "code",
+        "title": "${$computed.reposEmptyTitle}",
+        "subtitle": "${$computed.reposEmptySubtitle}"
+      },
+      "itemTemplate": "repo_row",
+      "hoverActions": [
+        "btn_repo_fetch",
+        "btn_repo_pull",
+        "btn_repo_code",
+        "btn_repo_terminal"
+      ]
+    },
+    "repo_row": {
+      "type": "Stack",
+      "spacing": 3,
+      "padding": "0,3",
+      "onClick": {
+        "type": "launcher.open",
+        "url": "${$item.uri}"
+      },
+      "children": [
+        "repo_title_row",
+        "repo_badges"
+      ]
+    },
+    "repo_title_row": {
+      "type": "Grid",
+      "columns": "*,Auto",
+      "columnSpacing": 6,
+      "children": [
+        "repo_name",
+        "repo_branch"
+      ]
+    },
+    "repo_name": {
+      "type": "Text",
+      "column": 0,
+      "text": "${$item.title}",
+      "style": "bodyStrong",
+      "maxLines": 1
+    },
+    "repo_branch": {
+      "type": "Text",
+      "column": 1,
+      "text": "${$item.branchText}",
+      "style": "caption",
+      "color": "accent",
+      "maxLines": 1,
+      "verticalAlignment": "center"
+    },
+    "repo_badges": {
+      "type": "Wrap",
+      "spacing": 4,
+      "children": [
+        "badge_changes",
+        "badge_ahead",
+        "badge_behind",
+        "badge_clean",
+        "badge_no_upstream"
+      ]
+    },
+    "badge_changes": {
+      "type": "Badge",
+      "when": "${$item.changes > 0}",
+      "text": "${$item.changesText}",
+      "tone": "warning"
+    },
+    "badge_ahead": {
+      "type": "Badge",
+      "when": "${$item.ahead > 0}",
+      "text": "${$item.aheadText}",
+      "tone": "accent"
+    },
+    "badge_behind": {
+      "type": "Badge",
+      "when": "${$item.behind > 0}",
+      "text": "${$item.behindText}",
+      "tone": "violet"
+    },
+    "badge_clean": {
+      "type": "Badge",
+      "when": "${$item.isClean == 'true'}",
+      "text": "${$i18n.cleanText}",
+      "tone": "success"
+    },
+    "badge_no_upstream": {
+      "type": "Badge",
+      "when": "${$item.hasUpstream != 'true'}",
+      "text": "${$i18n.noUpstreamText}",
+      "tone": "muted"
+    },
+    "btn_repo_fetch": {
+      "type": "IconButton",
+      "icon": "sync",
+      "size": 24,
+      "variant": "subtle",
+      "tooltip": "${$i18n.fetchTip}",
+      "onClick": {
+        "type": "command.run",
+        "id": "fetch",
+        "jobKey": "git-${$item.title}",
+        "executable": "git",
+        "arguments": [
+          "-C",
+          "${$item.path}",
+          "fetch",
+          "--prune"
+        ],
+        "longRunning": true,
+        "onComplete": "onGitDone"
+      }
+    },
+    "btn_repo_pull": {
+      "type": "IconButton",
+      "icon": "download",
+      "size": 24,
+      "variant": "subtle",
+      "tooltip": "${$i18n.pullTip}",
+      "onClick": {
+        "type": "command.run",
+        "id": "pull",
+        "jobKey": "git-${$item.title}",
+        "executable": "git",
+        "arguments": [
+          "-C",
+          "${$item.path}",
+          "pull",
+          "--ff-only"
+        ],
+        "longRunning": true,
+        "onComplete": "onGitDone"
+      }
+    },
+    "btn_repo_code": {
+      "type": "IconButton",
+      "icon": "code",
+      "size": 24,
+      "variant": "subtle",
+      "tooltip": "${$i18n.codeTip}",
+      "onClick": {
+        "type": "launcher.open",
+        "url": "${$item.uri}"
+      }
+    },
+    "btn_repo_terminal": {
+      "type": "IconButton",
+      "icon": "terminal",
+      "size": 24,
+      "variant": "subtle",
+      "tooltip": "${$i18n.terminalTip}",
+      "onClick": {
+        "type": "command.run",
+        "id": "openTerminal",
+        "executable": "wt.exe",
+        "arguments": [
+          "-d",
+          "${$item.path}"
+        ]
+      }
+    },
+    "git_result": {
+      "type": "Text",
+      "when": "${state.lastResult != ''}",
+      "text": "${state.lastResult}",
+      "style": "caption",
+      "color": "muted",
+      "maxLines": 2
+    }
+  }
+}

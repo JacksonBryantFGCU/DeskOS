@@ -84,6 +84,9 @@ internal interface IDesktopWidgetWindow
     bool IsCompactArrangementActive { get; }
     bool CanParticipateInCoordinatedMove { get; }
     Windows.Graphics.RectInt32 CoordinatedMoveBounds { get; }
+    Windows.Graphics.SizeInt32 DeskOSMinimumSize => default; // DeskOS
+    bool CanDeskOSResize => false; // DeskOS
+    void ApplyDeskOSBoardBounds(Windows.Graphics.RectInt32 bounds) { } // DeskOS
     Windows.Foundation.Rect AnimationBounds { get; }
     Windows.Foundation.Rect RestingAnimationBounds { get; }
     bool IsBoundsTransitionActive { get; }

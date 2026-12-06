@@ -56,6 +56,7 @@ public static class CustomWidgetTemplates
     public const string SnippetGridTemplateId = "snippet-grid";
     public const string WeatherDeskTemplateId = "weather-desk";
     public const string TodoAgendaTemplateId = "todo-agenda";
+    public const string CodeDeskTemplateId = "code-desk"; // DeskOS
 
     private static readonly BuiltInTemplateMetadata[] BuiltInTemplateCatalog =
     [
@@ -64,6 +65,7 @@ public static class CustomWidgetTemplates
         new(CountdownTemplateId, "CustomWidget.Template.Countdown.Name", "CustomWidget.Template.Countdown.Description", "📅", "#0284C7", "CustomWidget.Template.Countdown.Tag", "\uE787"),
         new(AiPulseTemplateId, "CustomWidget.Template.AiPulse.Name", "CustomWidget.Template.AiPulse.Description", "🧠", "#0284C7", "CustomWidget.Template.AiPulse.Tag", "\uE950"),
         new(WorldClockTemplateId, "CustomWidget.Template.WorldClock.Name", "CustomWidget.Template.WorldClock.Description", "🌍", "#0EA5E9", "CustomWidget.Template.WorldClock.Tag", "\uE774"),
+        new(CodeDeskTemplateId, "CustomWidget.Template.CodeDesk.Name", "CustomWidget.Template.CodeDesk.Description", "💻", "#4F5BFF", "CustomWidget.Template.CodeDesk.Tag", "\uE943"), // DeskOS
         new(DevToolboxTemplateId, "CustomWidget.Template.DevToolbox.Name", "CustomWidget.Template.DevToolbox.Description", "🛠️", "#7C3AED", "CustomWidget.Template.DevToolbox.Tag", "\uE756"),
         new(FocusDialTemplateId, "CustomWidget.Template.FocusDial.Name", "CustomWidget.Template.FocusDial.Description", "🎧", "#06B6D4", "CustomWidget.Template.FocusDial.Tag", "\uE9D2"),
         new(SnippetGridTemplateId, "CustomWidget.Template.SnippetGrid.Name", "CustomWidget.Template.SnippetGrid.Description", "⚡", "#8B5CF6", "CustomWidget.Template.SnippetGrid.Tag", "\uE8FD"),

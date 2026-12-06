@@ -177,7 +177,7 @@ public sealed class InstallerUninstallContractTests
         Assert.Contains("ValueName: \"InstallLanguage\"; ValueData: \"{code:InstallLanguageCode}\"", installer, StringComparison.Ordinal);
         Assert.Contains("if (CurStep = ssPostInstall) and (not IsAdminInstallMode) then", installer, StringComparison.Ordinal);
         Assert.DoesNotContain("Root: HKCU; Subkey: \"Software\\DeskBox\"; ValueType: string; ValueName: \"InstallLanguage\"", installer, StringComparison.Ordinal);
-        Assert.Contains("ExpandConstant('{autopf}\\DeskBox')", installation, StringComparison.Ordinal);
+        Assert.Contains("ExpandConstant('{autopf}\\DeskOS')", installation, StringComparison.Ordinal);
         Assert.Contains("HKEY_LOCAL_MACHINE, DeskBoxInstallStateKey", installation, StringComparison.Ordinal);
         Assert.Contains("IsPerUserProfileInstallPath(ExistingInstallPath)", installation, StringComparison.Ordinal);
         Assert.Contains("{cm:PerUserUpgradeScopeMismatch}", installation, StringComparison.Ordinal);

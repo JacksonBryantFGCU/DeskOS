@@ -4533,6 +4533,9 @@
   "CustomWidget.Template.WorldClock.Name": "الساعة العالمية",
   "CustomWidget.Template.WorldClock.Description": "ساعة عالمية بتمييز واضح بين الليل والنهار وفارق التوقيت (اليوم/أمس) ومخطط اجتماعات دولي.",
   "CustomWidget.ApiDocs.Member.tz-zoneid-format-offsethours.Desc": "تدفيق بالإزاحة: ينسّق الوقت بعد N ساعة (خطوات 0.5، مع دقة التوقيت الصيفي)؛ استخدمه مع `tzDiffLabel()` و`tzWorkState()` و`tzCity()`",
+  "CustomWidget.Template.CodeDesk.Name": "الكود",
+  "CustomWidget.Template.CodeDesk.Description": "Your projects and git repos in one place: open in VS Code Insiders or Windows Terminal, fetch and pull without leaving the desktop.",
+  "CustomWidget.Template.CodeDesk.Tag": "Projects \u00b7 Git",
   "CustomWidget.Template.DevToolbox.Name": "صندوق أدوات النصوص",
   "CustomWidget.Template.DevToolbox.Description": "أدوات يومية للنصوص والمطورين: عد الكلمات، إزالة الأسطر الفارغة، تبديل الحالة، إزالة التكرار، فك ترميز الروابط وJSON وتوليد كلمات المرور وUUID.",
   "CustomWidget.Template.DevToolbox.Tag": "Text Cleanup · Format & Encode",
@@ -5432,5 +5435,6 @@
   "DeskOS.Tray.CollapseBoard": "Collapse widget board",
   "DeskOS.Tray.ExpandBoard": "Expand widget board",
   "DeskOS.Tray.BoardOn": "Turn on widget board",
-  "DeskOS.Tray.BoardOff": "Turn off widget board"
+  "DeskOS.Tray.BoardOff": "Turn off widget board",
+  "DeskOS.Tray.BoardLayouts": "Board layouts…"
 }

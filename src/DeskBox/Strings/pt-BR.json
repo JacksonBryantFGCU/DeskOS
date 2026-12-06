@@ -4533,6 +4533,9 @@
   "CustomWidget.Template.WorldClock.Name": "Relógio mundial",
   "CustomWidget.Template.WorldClock.Description": "Relógio mundial com contraste dia/noite, fuso Hoje/Ontem e planejador de reuniões.",
   "CustomWidget.ApiDocs.Member.tz-zoneid-format-offsethours.Desc": "Sobrecarga com deslocamento: formata a hora N horas à frente (passos de 0,5, com horário de verão correto); combine com `tzDiffLabel()`, `tzWorkState()`, `tzCity()`",
+  "CustomWidget.Template.CodeDesk.Name": "Código",
+  "CustomWidget.Template.CodeDesk.Description": "Your projects and git repos in one place: open in VS Code Insiders or Windows Terminal, fetch and pull without leaving the desktop.",
+  "CustomWidget.Template.CodeDesk.Tag": "Projects \u00b7 Git",
   "CustomWidget.Template.DevToolbox.Name": "Caixa de Texto & Dev",
   "CustomWidget.Template.DevToolbox.Description": "Utilitário de texto e dev: contagem de palavras, limpar linhas vazias, maiúsculas/minúsculas, remover duplicadas, URL/JSON, senhas e UUID.",
   "CustomWidget.Template.DevToolbox.Tag": "Text Cleanup · Format & Encode",
@@ -5432,5 +5435,6 @@
   "DeskOS.Tray.CollapseBoard": "Collapse widget board",
   "DeskOS.Tray.ExpandBoard": "Expand widget board",
   "DeskOS.Tray.BoardOn": "Turn on widget board",
-  "DeskOS.Tray.BoardOff": "Turn off widget board"
+  "DeskOS.Tray.BoardOff": "Turn off widget board",
+  "DeskOS.Tray.BoardLayouts": "Layouts do painel…"
 }

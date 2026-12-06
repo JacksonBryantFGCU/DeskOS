@@ -4533,6 +4533,9 @@
   "CustomWidget.Template.WorldClock.Name": "বিশ্ব ঘড়ি",
   "CustomWidget.Template.WorldClock.Description": "দিন/রাতের পার্থক্য, আজ/গতকাল সময়ের ব্যবধান এবং মিটিং প্ল্যানারসহ বিশ্ব ঘড়ি।",
   "CustomWidget.ApiDocs.Member.tz-zoneid-format-offsethours.Desc": "অফসেট ওভারলোড: N ঘণ্টা পরের সময় ফরম্যাট করে (0.5 ধাপ, DST-নিরাপদ); `tzDiffLabel()`, `tzWorkState()`, `tzCity()`-এর সাথে ব্যবহার করুন",
+  "CustomWidget.Template.CodeDesk.Name": "কোড",
+  "CustomWidget.Template.CodeDesk.Description": "Your projects and git repos in one place: open in VS Code Insiders or Windows Terminal, fetch and pull without leaving the desktop.",
+  "CustomWidget.Template.CodeDesk.Tag": "Projects \u00b7 Git",
   "CustomWidget.Template.DevToolbox.Name": "টেক্সট ও ডেভ টুলবক্স",
   "CustomWidget.Template.DevToolbox.Description": "দৈনন্দিন টেক্সট ও ডেভেলপার টুল: শব্দ গণনা, ফাঁকা লাইন পরিষ্কার, কেস পরিবর্তন, ডুপ্লিকেট মুছে ফেলা, URL/JSON, পাসওয়ার্ড ও UUID।",
   "CustomWidget.Template.DevToolbox.Tag": "Text Cleanup · Format & Encode",
@@ -5432,5 +5435,6 @@
   "DeskOS.Tray.CollapseBoard": "Collapse widget board",
   "DeskOS.Tray.ExpandBoard": "Expand widget board",
   "DeskOS.Tray.BoardOn": "Turn on widget board",
-  "DeskOS.Tray.BoardOff": "Turn off widget board"
+  "DeskOS.Tray.BoardOff": "Turn off widget board",
+  "DeskOS.Tray.BoardLayouts": "Board layouts…"
 }
