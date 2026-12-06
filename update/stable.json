@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "channel": "stable",
+  "version": "1.7.0",
+  "releaseDate": "2026-12-06",
+  "minimumSupportedVersion": "",
+  "mandatory": false,
+  "notify": true,
+  "notifyMode": "normal",
+  "pushPaused": false,
+  "publicVersion": "1.7.0",
+  "blockedVersions": [],
+  "serverControlled": false,
+  "downloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/download/v1.7.0/DeskOS_Setup_1.7.0_x64.exe",
+  "manualDownloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v1.7.0",
+  "sha256": "e0b48ff28e8fe17ded8e789c3854029523cc37aef056f8b33730c018b53be33d",
+  "size": 37410395,
+  "releaseNotesUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v1.7.0",
+  "summary": {
+    "en-US": "Board layouts that size widgets to fill the board, and a built-in Code widget with Projects and Git tabs."
+  }
+}
