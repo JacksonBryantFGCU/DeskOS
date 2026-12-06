@@ -8,7 +8,7 @@ namespace DeskBox.Services;
 /// DeskOS widget board: a right-side area on the primary display where every unlocked,
 /// expanded widget snaps into tidy columns automatically. The board re-flows whenever a
 /// widget appears, disappears or is resized; dropping a dragged widget reorders it.
-/// A faint glass panel sits behind the widgets, and a small tab (or Win+Shift+D) collapses
+/// A faint glass panel sits behind the widgets, and a small tab (or Win+`) collapses
 /// the board into a slim edge tab and expands it again. Locked widgets stay free.
 /// Board layouts (hover or right-click the tab) size the widgets to fill the board, like
 /// Windows snap layouts: for example with three widgets, one full-height column on the
@@ -105,7 +105,7 @@ public sealed partial class WidgetManager
     }
 
     /// <summary>
-    /// Win+Shift+D and the tab. With an app in front, brings the board up over the app
+    /// Win+` and the tab. With an app in front, brings the board up over the app
     /// (tinted to match it); pressed again, sends it back to the desktop. On the desktop
     /// itself it collapses the board to its edge tab or expands it.
     /// </summary>

@@ -9,7 +9,7 @@ namespace DeskBox.Platform;
 /// DeskOS widget board chrome, drawn with plain Win32 layered windows (no XAML):
 /// a faint glass panel that sits directly beneath the board widgets in the desktop
 /// band (click-through), a small clickable tab to collapse/expand the board, and the
-/// Win+Shift+D hotkey, plus a snap-layout style picker (hover or right-click the tab) for
+/// Win+` hotkey, plus a snap-layout style picker (hover or right-click the tab) for
 /// choosing how the board splits its space. All windows are owned by Explorer's SHELLDLL_DefView, like the
 /// widgets themselves, so they share the desktop layer.
 /// </summary>
@@ -34,7 +34,6 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
     private const uint WsExTransparent = 0x00000020;
     private const uint WsExToolWindow = 0x00000080;
     private const uint WsExNoActivate = 0x08000000;
-    private const uint ModShift = 0x0004;
     private const uint ModWin = 0x0008;
     private const uint ModNoRepeat = 0x4000;
     private const int HotkeyId = 0x0D05;
@@ -99,11 +98,11 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
         if (_tab != IntPtr.Zero)
         {
             s_byWindow[_tab] = this;
-            HotkeyRegistered = Win32Helper.RegisterHotKey(_tab, HotkeyId, ModWin | ModShift | ModNoRepeat, 0x44 /* D */);
+            HotkeyRegistered = Win32Helper.RegisterHotKey(_tab, HotkeyId, ModWin | ModNoRepeat, 0xC0 /* ` (VK_OEM_3) */);
         }
     }
 
-    /// <summary>Raised (on the window's thread) when the tab is clicked or Win+Shift+D is pressed.</summary>
+    /// <summary>Raised (on the window's thread) when the tab is clicked or Win+` is pressed.</summary>
     public event Action? ToggleRequested;
 
     /// <summary>Raised when the layout picker should open (hover = opened by hovering the tab).</summary>

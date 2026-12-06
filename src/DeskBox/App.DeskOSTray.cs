@@ -32,7 +32,7 @@ public partial class App
         if (manager.IsDeskOSBoardEnabled)
         {
             bool collapsed = !manager.HasVisibleWidgets;
-            string shortcut = manager.IsDeskOSBoardHotkeyActive ? "    Win+Shift+D" : string.Empty;
+            string shortcut = manager.IsDeskOSBoardHotkeyActive ? "    Win+`" : string.Empty;
             added.Add(NativeTrayMenuEntry.Item(
                 TrayCommandDeskOSBoardToggle,
                 LocalizationService.T(collapsed ? "DeskOS.Tray.ExpandBoard" : "DeskOS.Tray.CollapseBoard") + shortcut,

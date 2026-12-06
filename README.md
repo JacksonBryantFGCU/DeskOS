@@ -15,7 +15,7 @@
 
 DeskOS keeps everything DeskBox does (file boxes, clipboard history, global search, todos, quick notes, capsules, custom widgets) and tunes it for software development:
 
-- **Widget board:** widgets snap into a right-side board with a faint glass panel. Hover or right-click the board's edge tab to pick a layout, like Windows snap layouts: with three widgets, for example, one full-height column on the left and two stacked on the right. Widgets resize to fill the board, and the layout is remembered for each widget count. You can also pick the board width. Win+Shift+D collapses the board to the tab and brings it back.
+- **Widget board:** widgets snap into a right-side board with a faint glass panel. Hover or right-click the board's edge tab to pick a layout, like Windows snap layouts: with three widgets, for example, one full-height column on the left and two stacked on the right. Widgets resize to fill the board, and the layout is remembered for each widget count. You can also pick the board width. Win+` collapses the board to the tab and brings it back.
 - **Code widget:** a built-in widget with Projects and Git tabs. Projects lists your project folders newest first, opening them in VS Code Insiders, Windows Terminal or File Explorer. Git shows changes and ahead/behind status for each repo, with fetch and fast-forward pull buttons. Add it from *Add widget*; DeskOS asks once before it runs PowerShell and git.
 - **Planned:** a Claude Code progress HUD, a script runner, and project and command scopes in the Alt+D search popup, aimed at replacing Raycast-style tools.
 
