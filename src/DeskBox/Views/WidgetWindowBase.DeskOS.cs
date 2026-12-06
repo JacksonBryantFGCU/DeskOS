@@ -19,12 +19,15 @@ public abstract partial class WidgetWindowBase
         }
     }
 
-    /// <summary>False for size-locked widgets and capsule states, which the board only moves.</summary>
+    /// <summary>
+    /// False for size-locked widgets and collapsed capsules, which the board only moves.
+    /// Widgets that expand from a capsule can be resized: a finished resize already
+    /// handles their capsule anchor.
+    /// </summary>
     public bool CanDeskOSResize =>
         !IsSizeLocked &&
         !IsClosing &&
-        !IsCompactBoundsStateActive &&
-        !UsesCompactExpansionGeometry();
+        !IsCompactBoundsStateActive;
 
     public void ApplyDeskOSBoardBounds(RectInt32 bounds)
     {
