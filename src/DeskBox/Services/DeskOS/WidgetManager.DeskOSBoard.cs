@@ -37,6 +37,9 @@ public sealed partial class WidgetManager
         public RectInt32 TabBounds;
         public RectInt32 WorkArea;
         public double Scale = 1;
+        public bool Raised;
+        public IntPtr RaisedOverWindow;
+        public DeskOSAppTint Tint = DeskOSAppTint.Dark;
         public DeskOSBoardWindows? Chrome;
         public DispatcherQueueTimer? Timer;
         public DispatcherQueue? Queue;
@@ -101,7 +104,11 @@ public sealed partial class WidgetManager
         DeskOSBoardTick();
     }
 
-    /// <summary>Collapses the board (hides its widgets behind an edge tab) or expands it.</summary>
+    /// <summary>
+    /// Win+Shift+D and the tab. With an app in front, brings the board up over the app
+    /// (tinted to match it); pressed again, sends it back to the desktop. On the desktop
+    /// itself it collapses the board to its edge tab or expands it.
+    /// </summary>
     public async Task ToggleDeskOSBoardAsync()
     {
         if (_deskOSBoard is not { } board)
@@ -112,6 +119,56 @@ public sealed partial class WidgetManager
         if (!board.Enabled)
         {
             SetDeskOSBoardEnabled(true);
+        }
+
+        board.Chrome?.HidePicker();
+        if (_widgetsRaisedFromTray)
+        {
+            App.Log("[DeskOS.Board] Sending the raised board back to the desktop");
+            IntPtr app = board.RaisedOverWindow;
+            RestoreRaisedWidgetsToDesktopLayer(force: true);
+            EndDeskOSBoardOverApp(board);
+            // Hand the screen back to the app the board was raised over, which puts it
+            // in front of the desktop-layer widgets again.
+            if (app != IntPtr.Zero && Win32Helper.IsWindow(app))
+            {
+                _ = Win32Helper.SetForegroundWindow(app);
+            }
+
+            DeskOSBoardTick();
+            return;
+        }
+
+        IntPtr foreground = Win32Helper.GetForegroundWindow();
+        bool desktopInFront = foreground == IntPtr.Zero ||
+                              IsDeskBoxForegroundWindow(foreground) ||
+                              IsDesktopShellWindow(foreground) ||
+                              IsTaskbarWindow(foreground);
+        if (!desktopInFront && !WidgetLayerService.UsesDesktopPinnedMode())
+        {
+            // Sample the app before anything is drawn over it.
+            board.Tint = DeskOSAppTint.Sample(foreground);
+            board.RaisedOverWindow = foreground;
+            board.Collapsed = false;
+            board.Busy = true;
+            try
+            {
+                await RaiseWidgetsFromTrayAsync();
+            }
+            catch (Exception ex)
+            {
+                App.Log($"[DeskOS.Board] Raise failed: {ex.Message}");
+            }
+            finally
+            {
+                board.Busy = false;
+            }
+
+            board.Raised = _widgetsRaisedFromTray;
+            App.Log($"[DeskOS.Board] Raised over app raised={board.Raised} light={board.Tint.IsLight}");
+            board.Assigned.Clear();
+            DeskOSBoardTick();
+            return;
         }
 
         bool anyVisible = GetLoadedDesktopWindows().Any(window => window.Visible);
@@ -180,6 +237,13 @@ public sealed partial class WidgetManager
 
         board.WorkArea = workArea;
         board.Scale = scale;
+        if (board.Raised && !_widgetsRaisedFromTray)
+        {
+            // The raised session ended some other way (clicked back into the app, F7, tray).
+            EndDeskOSBoardOverApp(board);
+        }
+
+        chrome.SetOverApp(board.Raised);
         if (board.Collapsed || visible.Count == 0)
         {
             chrome.HidePanel();
@@ -357,7 +421,12 @@ public sealed partial class WidgetManager
         if (layout.Count > 0)
         {
             IntPtr below = LowestWindow(layout.Keys.Select(id => byId[id].WindowHandle));
-            chrome.ShowPanel(panel, scale, below);
+            chrome.ShowPanel(panel, scale, below, board.Raised ? board.Tint : null);
+            if (board.Raised)
+            {
+                chrome.ShowScrim(workArea, board.Tint, chrome.PanelHandle);
+            }
+
             int tabW = WidgetPositioningService.ToPhysicalPixels(16, scale);
             int tabH = WidgetPositioningService.ToPhysicalPixels(72, scale);
             board.TabBounds = new RectInt32(
@@ -367,6 +436,13 @@ public sealed partial class WidgetManager
                 tabH);
             chrome.ShowTab(board.TabBounds, scale, collapsed: false, below);
         }
+    }
+
+    private static void EndDeskOSBoardOverApp(DeskOSBoardState board)
+    {
+        board.Raised = false;
+        board.Chrome?.SetOverApp(false);
+        board.Assigned.Clear();
     }
 
     /// <summary>

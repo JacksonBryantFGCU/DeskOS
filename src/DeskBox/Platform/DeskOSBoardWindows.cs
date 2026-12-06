@@ -48,6 +48,11 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
     private readonly IntPtr _panel;
     private readonly IntPtr _tab;
     private readonly IntPtr _picker;
+    private readonly IntPtr _scrim;
+    private DeskOSAppTint? _panelTintRendered;
+    private RectInt32 _scrimRendered;
+    private DeskOSAppTint? _scrimTintRendered;
+    private bool _overApp;
     private bool _tabHoverArmed;
     private DeskOSLayoutPickerModel? _pickerModel;
     private RectInt32 _pickerBounds;
@@ -70,6 +75,9 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
         _tab = CreateWindowExW(
             WsExLayered | WsExToolWindow | WsExNoActivate,
             WindowClassName, "DeskOS Board Tab", WsPopup, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero);
+        _scrim = CreateWindowExW(
+            WsExLayered | WsExTransparent | WsExToolWindow | WsExNoActivate,
+            WindowClassName, "DeskOS Board Scrim", WsPopup, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero);
         _picker = CreateWindowExW(
             WsExLayered | WsExToolWindow | WsExNoActivate,
             WindowClassName, "DeskOS Board Layouts", WsPopup, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero);
@@ -81,6 +89,11 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
         if (_picker != IntPtr.Zero)
         {
             s_byWindow[_picker] = this;
+        }
+
+        if (_scrim != IntPtr.Zero)
+        {
+            s_byWindow[_scrim] = this;
         }
 
         if (_tab != IntPtr.Zero)
@@ -116,12 +129,13 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
     /// <summary>Owns both surfaces by the desktop icon view so they live in the desktop band.</summary>
     public void EnsureDesktopOwner(IntPtr desktopIconView)
     {
-        if (desktopIconView == IntPtr.Zero)
+        if (desktopIconView == IntPtr.Zero || _overApp)
         {
+            // Raised over an app the chrome is unowned, so the desktop band can't hold it down.
             return;
         }
 
-        foreach (IntPtr hwnd in new[] { _panel, _tab, _picker })
+        foreach (IntPtr hwnd in new[] { _panel, _tab, _picker, _scrim })
         {
             if (hwnd != IntPtr.Zero &&
                 Win32Helper.GetWindowLongPtr(hwnd, Win32Helper.GWLP_HWNDPARENT) != desktopIconView)
@@ -131,21 +145,99 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
         }
     }
 
-    public void ShowPanel(RectInt32 bounds, double scale, IntPtr insertBelow)
+    /// <summary>
+    /// Shows the panel. With a tint the board is raised over an app: the panel is drawn
+    /// nearly solid in the app's colors instead of the faint desktop glass.
+    /// </summary>
+    public void ShowPanel(RectInt32 bounds, double scale, IntPtr insertBelow, DeskOSAppTint? tint = null)
     {
         if (_disposed || _panel == IntPtr.Zero || bounds.Width <= 0 || bounds.Height <= 0)
         {
             return;
         }
 
-        if (!bounds.Equals(_panelRendered))
+        if (!bounds.Equals(_panelRendered) || !Nullable.Equals(tint, _panelTintRendered))
         {
             int radius = (int)Math.Round(14 * scale);
-            RenderLayered(_panel, bounds, (x, y, w, h) => PanelPixel(x, y, w, h, radius, Math.Max(1f, (float)scale)));
+            float s = Math.Max(1f, (float)scale);
+            if (tint is { } t)
+            {
+                RenderLayered(_panel, bounds, (x, y, w, h) => SolidPanelPixel(x, y, w, h, radius, s, t));
+            }
+            else
+            {
+                RenderLayered(_panel, bounds, (x, y, w, h) => PanelPixel(x, y, w, h, radius, s));
+            }
+
             _panelRendered = bounds;
+            _panelTintRendered = tint;
         }
 
         Place(_panel, insertBelow);
+    }
+
+    /// <summary>Dims the app behind the raised board (click-through).</summary>
+    public void ShowScrim(RectInt32 area, DeskOSAppTint tint, IntPtr insertBelow)
+    {
+        if (_disposed || _scrim == IntPtr.Zero || area.Width <= 0 || area.Height <= 0)
+        {
+            return;
+        }
+
+        if (!area.Equals(_scrimRendered) || !Nullable.Equals(tint, _scrimTintRendered))
+        {
+            uint color = Premultiplied(tint.ScrimAlpha, tint.ScrimR, tint.ScrimG, tint.ScrimB);
+            RenderLayered(_scrim, area, (_, _, _, _) => color);
+            global::DeskBox.App.Log($"[DeskOS.Board] Scrim drawn {area.Width}x{area.Height} alpha={tint.ScrimAlpha:0.00}");
+            _scrimRendered = area;
+            _scrimTintRendered = tint;
+        }
+
+        Place(_scrim, insertBelow);
+    }
+
+    public void HideScrim()
+    {
+        if (_scrim != IntPtr.Zero && Win32Helper.IsWindowVisible(_scrim))
+        {
+            Win32Helper.ShowWindow(_scrim, Win32Helper.SW_HIDE);
+        }
+    }
+
+    /// <summary>
+    /// Raised over apps the chrome follows the raised widgets above other windows; back on
+    /// the desktop it drops out of the topmost band again.
+    /// </summary>
+    public void SetOverApp(bool overApp)
+    {
+        if (_overApp == overApp)
+        {
+            return;
+        }
+
+        _overApp = overApp;
+        if (overApp)
+        {
+            foreach (IntPtr hwnd in new[] { _panel, _tab, _scrim })
+            {
+                if (hwnd != IntPtr.Zero)
+                {
+                    _ = Win32Helper.SetWindowLongPtr(hwnd, Win32Helper.GWLP_HWNDPARENT, IntPtr.Zero);
+                }
+            }
+        }
+        else
+        {
+            HideScrim();
+            const uint flags = Win32Helper.SWP_NOMOVE | Win32Helper.SWP_NOSIZE | Win32Helper.SWP_NOACTIVATE | Win32Helper.SWP_NOOWNERZORDER;
+            foreach (IntPtr hwnd in new[] { _panel, _tab, _scrim })
+            {
+                if (hwnd != IntPtr.Zero)
+                {
+                    _ = Win32Helper.SetWindowPos(hwnd, Win32Helper.HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+                }
+            }
+        }
     }
 
     public void HidePanel()
@@ -195,7 +287,7 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
             _ = Win32Helper.UnregisterHotKey(_tab, HotkeyId);
         }
 
-        foreach (IntPtr hwnd in new[] { _panel, _tab, _picker })
+        foreach (IntPtr hwnd in new[] { _panel, _tab, _picker, _scrim })
         {
             if (hwnd != IntPtr.Zero)
             {
@@ -205,9 +297,15 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
         }
     }
 
-    private static void Place(IntPtr hwnd, IntPtr insertBelow)
+    private void Place(IntPtr hwnd, IntPtr insertBelow)
     {
         const uint flags = Win32Helper.SWP_NOMOVE | Win32Helper.SWP_NOSIZE | Win32Helper.SWP_NOACTIVATE | Win32Helper.SWP_NOOWNERZORDER;
+        if (_overApp)
+        {
+            // Raised widgets sit in the topmost band; the chrome joins them there.
+            _ = Win32Helper.SetWindowPos(hwnd, Win32Helper.HWND_TOPMOST, 0, 0, 0, 0, flags);
+        }
+
         if (insertBelow != IntPtr.Zero)
         {
             _ = Win32Helper.SetWindowPos(hwnd, insertBelow, 0, 0, 0, 0, flags);
@@ -255,6 +353,30 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
         float wash = 0.07f + 0.04f * (1f - (float)y / Math.Max(1, h));
         float alpha = inside * wash * (1f - border) + border * 0.28f;
         return Premultiplied(alpha, 255, 255, 255);
+    }
+
+    private static uint SolidPanelPixel(int x, int y, int w, int h, int radius, float scale, DeskOSAppTint tint)
+    {
+        float d = RoundedRectDistance(x + 0.5f, y + 0.5f, w, h, radius);
+        float inside = Math.Clamp(0.5f - d, 0f, 1f);
+        if (inside <= 0f)
+        {
+            return 0;
+        }
+
+        float border = inside * Math.Clamp(d + scale + 0.5f, 0f, 1f);
+        float fillAlpha = inside * tint.PanelAlpha * (1f - border);
+        float borderAlpha = border * Math.Max(tint.BorderAlpha, 0.12f);
+        float alpha = fillAlpha + borderAlpha;
+        if (alpha <= 0f)
+        {
+            return 0;
+        }
+
+        byte r = (byte)((tint.PanelR * fillAlpha + tint.BorderR * borderAlpha) / alpha);
+        byte g = (byte)((tint.PanelG * fillAlpha + tint.BorderG * borderAlpha) / alpha);
+        byte b = (byte)((tint.PanelB * fillAlpha + tint.BorderB * borderAlpha) / alpha);
+        return Premultiplied(alpha, r, g, b);
     }
 
     private static uint TabPixel(int x, int y, int w, int h, float scale, bool collapsed)
