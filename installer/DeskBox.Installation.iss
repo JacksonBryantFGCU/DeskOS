@@ -978,7 +978,7 @@ begin
   if DirectInstallUpgrade and (ExistingInstallPath <> '') then
     Result := ExistingInstallPath
   else
-    Result := ExpandConstant('{autopf}\DeskBox');
+    Result := ExpandConstant('{autopf}\DeskOS');
 end;
 
 function GetInstallScopeName(Param: string): string;
