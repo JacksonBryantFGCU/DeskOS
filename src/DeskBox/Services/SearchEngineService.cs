@@ -2392,6 +2392,12 @@ public sealed class SearchEngineService : IDisposable
             }
         }
 
+        // 4b. DeskOS command bar: projects, script commands, dev-kit and board actions.
+        if (parsed.Scope is SearchInlineScope.None or SearchInlineScope.Commands)
+        {
+            AddDeskOSCommands(results, parsed, effectiveQuery);
+        }
+
         // 5. DeskBox Settings deep-link search ("透明度", "tmd", "mica", "set: ...").
         if (parsed.Scope is SearchInlineScope.None or SearchInlineScope.Settings or SearchInlineScope.Commands)
         {
@@ -2467,6 +2473,53 @@ public sealed class SearchEngineService : IDisposable
         }
 
         return results;
+    }
+
+    private void AddDeskOSCommands(List<SearchResultItem> results, ParsedSearchQuery parsed, string effectiveQuery)
+    {
+        bool commandScope = parsed.Scope == SearchInlineScope.Commands;
+        if (!commandScope && effectiveQuery.Trim().Length < 2)
+        {
+            return;
+        }
+
+        try
+        {
+            DeskOSCommandCatalog.Sources sources = DeskOSCommandProvider.Shared.GetSources();
+            if (sources.DevKitInstalled &&
+                DeskOSCommandCatalog.TryParseNewApp(effectiveQuery, out string template, out string name, out bool supabase))
+            {
+                DeskOSCommandCatalog.Command newApp = DeskOSCommandCatalog.NewAppCommand(template, name, supabase, _localizationService.T);
+                results.Add(new SearchResultItem
+                {
+                    Kind = SearchResultKind.Action,
+                    Title = newApp.Title,
+                    Subtitle = newApp.Subtitle,
+                    ActionId = newApp.ActionId,
+                    Glyph = newApp.Glyph,
+                    RelevanceScore = 10400
+                });
+            }
+
+            List<DeskOSCommandCatalog.Command> commands = DeskOSCommandCatalog.Build(sources, _localizationService.T);
+            int limit = commandScope ? 40 : 8;
+            foreach (var (command, score) in DeskOSCommandCatalog.Match(commands, effectiveQuery).Take(limit))
+            {
+                results.Add(new SearchResultItem
+                {
+                    Kind = SearchResultKind.Action,
+                    Title = command.Title,
+                    Subtitle = command.Subtitle,
+                    ActionId = command.ActionId,
+                    Glyph = command.Glyph,
+                    RelevanceScore = score
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log($"[DeskOS] Command search failed: {ex.Message}");
+        }
     }
 
     private SettingsCatalogItem[] GetOrBuildSettingsCatalog()

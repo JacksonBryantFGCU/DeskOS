@@ -19,7 +19,12 @@ public partial class App
 
     private void StartDeskOSBoard()
     {
-        WidgetManager?.StartDeskOSBoard(UiDispatcherQueue);
+        if (WidgetManager is { } manager)
+        {
+            manager.DeskOSDrawerTheme = () => ThemeService?.EffectiveTheme ?? Microsoft.UI.Xaml.ElementTheme.Dark;
+            manager.DeskOSCreateWidgetFromIdea = idea => ShowCustomWidgetStudio(widgetId: null, initialIdea: idea, autoStartGeneration: true);
+            manager.StartDeskOSBoard(UiDispatcherQueue);
+        }
     }
 
     private IReadOnlyList<NativeTrayMenuEntry> AddDeskOSTrayEntries(IReadOnlyList<NativeTrayMenuEntry> entries)

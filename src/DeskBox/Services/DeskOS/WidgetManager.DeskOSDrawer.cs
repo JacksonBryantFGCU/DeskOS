@@ -20,6 +20,12 @@ public sealed partial class WidgetManager
         (WidgetKind.Music, "Music.Title", "", "DeskOS.Drawer.Desc.Music", "What's playing, with controls"),
     ];
 
+    /// <summary>The app's current theme, for the drawer. Set by the app at startup.</summary>
+    public Func<Microsoft.UI.Xaml.ElementTheme>? DeskOSDrawerTheme { get; set; }
+
+    /// <summary>Opens Widget Studio to build a widget from a description. Set by the app at startup.</summary>
+    public Action<string>? DeskOSCreateWidgetFromIdea { get; set; }
+
     /// <summary>Opens the widget drawer beside the board, or closes it if it is open.</summary>
     public void ToggleDeskOSWidgetDrawer()
     {
@@ -36,9 +42,9 @@ public sealed partial class WidgetManager
                 : default;
             var actions = new DeskOSWidgetDrawerWindow.DrawerActions(
                 _localizationService,
-                App.Current.ThemeService?.EffectiveTheme ?? Microsoft.UI.Xaml.ElementTheme.Dark,
+                DeskOSDrawerTheme?.Invoke() ?? Microsoft.UI.Xaml.ElementTheme.Dark,
                 AddFromDeskOSDrawerAsync,
-                idea => App.Current.ShowCustomWidgetStudio(widgetId: null, initialIdea: idea, autoStartGeneration: true));
+                idea => DeskOSCreateWidgetFromIdea?.Invoke(idea));
             DeskOSWidgetDrawerWindow.Toggle(beside, workArea, scale, BuildDeskOSDrawerCatalog(), actions);
         }
         catch (Exception ex)

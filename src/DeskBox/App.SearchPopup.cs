@@ -286,6 +286,11 @@ public partial class App
                 break;
 
             default:
+                if (await TryHandleDeskOSCommandAsync(actionId))
+                {
+                    break;
+                }
+
                 await HandleQuickCaptureSearchActionAsync(actionId);
                 break;
         }

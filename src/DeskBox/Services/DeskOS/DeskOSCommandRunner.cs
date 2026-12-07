@@ -1,0 +1,346 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace DeskBox.Services;
+
+/// <summary>
+/// Runs DeskOS command-bar commands that start programs: VS Code, Windows Terminal, git,
+/// script commands and dev-kit. Everything here is fire-and-forget from the search popup;
+/// results come back through <see cref="Notify"/> as a short toast.
+/// Window commands (drawer, board, layouts) are handled by the app, not here.
+/// </summary>
+internal static class DeskOSCommandRunner
+{
+    private static readonly TimeSpan HiddenRunTimeout = TimeSpan.FromMinutes(5);
+
+    /// <summary>Message, and whether it is a success (false shows a warning toast).</summary>
+    public static Action<string, bool>? Notify { get; set; }
+
+    public static Func<string, string> Text { get; set; } = key => key;
+
+    public static async Task RunAsync(string kind, string argument)
+    {
+        try
+        {
+            switch (kind)
+            {
+                case DeskOSCommandCatalog.KindCode:
+                    OpenInVsCode(argument);
+                    break;
+                case DeskOSCommandCatalog.KindTerminal:
+                    OpenTerminal(argument, command: null);
+                    break;
+                case DeskOSCommandCatalog.KindFolder:
+                    StartShell(argument);
+                    break;
+                case DeskOSCommandCatalog.KindPull:
+                    await GitPullAsync(argument);
+                    break;
+                case DeskOSCommandCatalog.KindWork:
+                    await WorkAsync(argument);
+                    break;
+                case DeskOSCommandCatalog.KindNewApp:
+                    NewApp(argument);
+                    break;
+                case DeskOSCommandCatalog.KindScript:
+                    await RunScriptAsync(argument);
+                    break;
+                case DeskOSCommandCatalog.KindCommandsFolder:
+                    StartShell(DeskOSCommandProvider.EnsureCommandsFolder());
+                    break;
+                default:
+                    App.Log($"[DeskOS] Unknown command kind '{kind}'");
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log($"[DeskOS] Command {kind} failed: {ex.Message}");
+            Notify?.Invoke(Format(Text("DeskOS.Cmd.Failed"), ex.Message), false);
+        }
+    }
+
+    private static void OpenInVsCode(string path)
+    {
+        string? code = FindVsCode();
+        if (code is null)
+        {
+            Notify?.Invoke(Text("DeskOS.Cmd.NoVsCode"), false);
+            return;
+        }
+
+        var info = new ProcessStartInfo(code) { UseShellExecute = false, CreateNoWindow = true };
+        info.ArgumentList.Add(path);
+        using Process? _ = Process.Start(info);
+    }
+
+    /// <summary>Opens Windows Terminal in <paramref name="folder"/>, optionally running a PowerShell command there.</summary>
+    private static void OpenTerminal(string folder, string? command)
+    {
+        string? wt = FindOnPath("wt.exe");
+        string shell = FindPowerShell();
+        if (wt is not null)
+        {
+            var info = new ProcessStartInfo(wt) { UseShellExecute = false };
+            info.ArgumentList.Add("-d");
+            info.ArgumentList.Add(folder);
+            if (command is not null)
+            {
+                // -EncodedCommand keeps wt from splitting the command on ';'.
+                info.ArgumentList.Add(shell);
+                info.ArgumentList.Add("-NoExit");
+                info.ArgumentList.Add("-EncodedCommand");
+                info.ArgumentList.Add(Encode(command));
+            }
+
+            using Process? _ = Process.Start(info);
+            return;
+        }
+
+        var fallback = new ProcessStartInfo(shell) { UseShellExecute = true, WorkingDirectory = folder };
+        if (command is not null)
+        {
+            fallback.ArgumentList.Add("-NoExit");
+            fallback.ArgumentList.Add("-EncodedCommand");
+            fallback.ArgumentList.Add(Encode(command));
+        }
+
+        using Process? started = Process.Start(fallback);
+    }
+
+    private static void StartShell(string target)
+    {
+        using Process? _ = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+    }
+
+    private static async Task GitPullAsync(string path)
+    {
+        string name = Path.GetFileName(path.TrimEnd('\\', '/'));
+        string git = FindOnPath("git.exe") ?? "git";
+        RunResult result = await RunHiddenAsync(git, ["-C", path, "pull", "--ff-only"], path);
+        string detail = DeskOSCommandCatalog.SummarizeOutput(result.ExitCode == 0 ? result.Output : result.Error + "\n" + result.Output)
+                        ?? string.Empty;
+        Notify?.Invoke(
+            Format(Text(result.ExitCode == 0 ? "DeskOS.Cmd.PullDone" : "DeskOS.Cmd.PullFailed"), name, detail),
+            result.ExitCode == 0);
+    }
+
+    private static async Task WorkAsync(string projectName)
+    {
+        string? devKit = DeskOSCommandProvider.DevKitScript;
+        if (devKit is null)
+        {
+            Notify?.Invoke(Text("DeskOS.Cmd.NoDevKit"), false);
+            return;
+        }
+
+        Notify?.Invoke(Format(Text("DeskOS.Cmd.WorkStarting"), projectName), true);
+        string command = $". '{Quote(devKit)}'; work '{Quote(projectName)}'";
+        RunResult result = await RunHiddenAsync(
+            FindPowerShell(),
+            ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command],
+            DeskOSCommandProvider.ProjectsRoot);
+        if (result.ExitCode != 0)
+        {
+            Notify?.Invoke(Format(Text("DeskOS.Cmd.Failed"), DeskOSCommandCatalog.SummarizeOutput(result.Error + "\n" + result.Output) ?? "work"), false);
+        }
+    }
+
+    /// <summary>Runs dev-kit's new-app in a visible terminal, since it prints progress and can take a minute.</summary>
+    private static void NewApp(string argument)
+    {
+        string? devKit = DeskOSCommandProvider.DevKitScript;
+        if (devKit is null)
+        {
+            Notify?.Invoke(Text("DeskOS.Cmd.NoDevKit"), false);
+            return;
+        }
+
+        string[] parts = argument.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2 ||
+            Array.IndexOf(DeskOSCommandCatalog.NewAppTemplates, parts[0]) < 0 ||
+            !DeskOSCommandCatalog.IsValidProjectName(parts[1]))
+        {
+            return;
+        }
+
+        string supabase = parts.Length > 2 && parts[2].Equals("-Supabase", StringComparison.OrdinalIgnoreCase) ? " -Supabase" : string.Empty;
+        OpenTerminal(DeskOSCommandProvider.ProjectsRoot, $". '{Quote(devKit)}'; new-app {parts[0]} {parts[1]}{supabase}");
+        DeskOSCommandProvider.Shared.Invalidate();
+    }
+
+    private static async Task RunScriptAsync(string path)
+    {
+        if (!File.Exists(path) || !DeskOSCommandCatalog.IsScriptFile(path))
+        {
+            Notify?.Invoke(Format(Text("DeskOS.Cmd.Failed"), Path.GetFileName(path)), false);
+            DeskOSCommandProvider.Shared.Invalidate();
+            return;
+        }
+
+        string folder = Path.GetDirectoryName(path) ?? DeskOSCommandProvider.CommandsFolder;
+        DeskOSCommandCatalog.ScriptHeader header;
+        try
+        {
+            header = DeskOSCommandCatalog.ParseScriptHeader(File.ReadAllText(path));
+        }
+        catch (IOException)
+        {
+            header = new DeskOSCommandCatalog.ScriptHeader(null, null, false);
+        }
+
+        string title = header.Title ?? DeskOSCommandCatalog.TitleFromFileName(path);
+        bool isPowerShell = Path.GetExtension(path).Equals(".ps1", StringComparison.OrdinalIgnoreCase);
+
+        if (header.UseTerminal)
+        {
+            // PowerShell runs .ps1, .cmd and .bat files the same way.
+            OpenTerminal(folder, $"& '{Quote(path)}'");
+            return;
+        }
+
+        RunResult result = isPowerShell
+            ? await RunHiddenAsync(FindPowerShell(), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path], folder)
+            : await RunHiddenAsync(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", path], folder);
+
+        string? summary = DeskOSCommandCatalog.SummarizeOutput(result.ExitCode == 0 ? result.Output : result.Error + "\n" + result.Output);
+        if (result.ExitCode == 0)
+        {
+            Notify?.Invoke(summary is null ? Format(Text("DeskOS.Cmd.ScriptDone"), title) : $"{title}: {summary}", true);
+        }
+        else
+        {
+            Notify?.Invoke(Format(Text("DeskOS.Cmd.ScriptFailed"), title, summary ?? $"exit code {result.ExitCode}"), false);
+        }
+    }
+
+    private readonly record struct RunResult(int ExitCode, string Output, string Error);
+
+    private static async Task<RunResult> RunHiddenAsync(string file, IEnumerable<string> args, string workingDirectory)
+    {
+        var info = new ProcessStartInfo(file)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+            WorkingDirectory = workingDirectory,
+        };
+        foreach (string arg in args)
+        {
+            info.ArgumentList.Add(arg);
+        }
+
+        using Process process = Process.Start(info) ?? throw new InvalidOperationException($"Could not start {file}");
+        Task<string> output = process.StandardOutput.ReadToEndAsync();
+        Task<string> error = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(HiddenRunTimeout);
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch
+            {
+            }
+
+            return new RunResult(-1, string.Empty, "Timed out after 5 minutes");
+        }
+
+        return new RunResult(process.ExitCode, await output.ConfigureAwait(false), await error.ConfigureAwait(false));
+    }
+
+    internal static string? FindOnPath(string exe)
+    {
+        string? path = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrEmpty(path))
+        {
+            return null;
+        }
+
+        foreach (string dir in path.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            try
+            {
+                string candidate = Path.Combine(dir.Trim().Trim('"'), exe);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+            catch (ArgumentException)
+            {
+            }
+        }
+
+        return null;
+    }
+
+    private static string FindPowerShell()
+    {
+        string? pwsh = FindOnPath("pwsh.exe");
+        if (pwsh is not null)
+        {
+            return pwsh;
+        }
+
+        string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        string seven = Path.Combine(programFiles, "PowerShell", "7", "pwsh.exe");
+        if (File.Exists(seven))
+        {
+            return seven;
+        }
+
+        return Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+    }
+
+    private static string? FindVsCode()
+    {
+        string? code = FindOnPath("code.cmd");
+        if (code is not null)
+        {
+            return code;
+        }
+
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        foreach (string candidate in new[]
+                 {
+                     Path.Combine(local, "Programs", "Microsoft VS Code", "bin", "code.cmd"),
+                     Path.Combine(programFiles, "Microsoft VS Code", "bin", "code.cmd"),
+                     Path.Combine(local, "Programs", "Microsoft VS Code Insiders", "bin", "code-insiders.cmd"),
+                 })
+        {
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return FindOnPath("code-insiders.cmd");
+    }
+
+    /// <summary>Escapes a value for a single-quoted PowerShell string.</summary>
+    internal static string Quote(string value) => value.Replace("'", "''", StringComparison.Ordinal);
+
+    internal static string Encode(string command) => Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
+
+    private static string Format(string format, params object[] args)
+    {
+        try
+        {
+            return string.Format(System.Globalization.CultureInfo.CurrentCulture, format, args);
+        }
+        catch (FormatException)
+        {
+            return format;
+        }
+    }
+}

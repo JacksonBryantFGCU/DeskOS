@@ -2457,6 +2457,7 @@ public sealed partial class SearchPopupViewModel : ObservableObject, IDisposable
                       actionId.StartsWith("copy-calc:", StringComparison.Ordinal) ||
                       actionId.StartsWith("clipboard-copy:", StringComparison.Ordinal) ||
                       actionId.StartsWith("open-settings:", StringComparison.Ordinal) ||
+                      actionId.StartsWith(Services.DeskOSCommandCatalog.ActionPrefix, StringComparison.Ordinal) ||
                       actionId.StartsWith(Services.SearchWebAndUrlEvaluator.OpenUrlActionPrefix, StringComparison.Ordinal) ||
                       actionId.StartsWith(Services.SearchWebAndUrlEvaluator.WebSearchActionPrefix, StringComparison.Ordinal)))
                 {
