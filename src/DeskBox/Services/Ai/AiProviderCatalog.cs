@@ -34,6 +34,16 @@ internal static class AiProviderCatalog
             ["claude-sonnet-4-5", "claude-opus-4-5", "claude-haiku-4-5", "claude-sonnet-4-20250514", "claude-3-7-sonnet-latest"],
             AiThinkingProtocol.ThinkingTypeObject,
             ConsoleUrl: "https://console.anthropic.com/settings/keys"),
+        // DeskOS: answered by the Claude Code CLI with your Claude Pro/Max login, no API key.
+        new(
+            DeskOSClaudeSubscription.ProviderId,
+            "Claude (your subscription, via Claude Code)",
+            DeskOSClaudeSubscription.Endpoint,
+            DeskOSClaudeSubscription.DefaultModel,
+            DeskOSClaudeSubscription.Models,
+            AiThinkingProtocol.None,
+            RequiresApiKey: false,
+            ConsoleUrl: "https://claude.com/claude-code"),
         new(
             "gemini",
             "Google Gemini",

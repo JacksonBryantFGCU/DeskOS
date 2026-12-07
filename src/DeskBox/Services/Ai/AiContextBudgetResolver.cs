@@ -155,6 +155,12 @@ public static partial class AiContextBudgetResolver
             }
         }
 
+        if (DeskOSClaudeSubscription.IsProvider(resolved.Preset.Id))
+        {
+            // Claude models have large context windows; the loopback placeholder URL is not a local model.
+            return DefaultExtendedContextTokens;
+        }
+
         if (IsOllamaRoute(resolved))
         {
             // Ollama's OpenAI-compatible /v1 endpoint ignores per-request "options.num_ctx" and silently

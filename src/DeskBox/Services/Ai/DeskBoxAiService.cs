@@ -73,7 +73,7 @@ public sealed class DeskBoxAiService
         "Never include markdown explanations, code commentary, or surrounding prose.";
 
     private static readonly Lazy<HttpClient> LazySharedHttpClient = new(
-        static () => new HttpClient(new SameOriginAuthSafeRedirectHandler(new SocketsHttpHandler
+        static () => new HttpClient(new DeskOSClaudeSubscription.Handler(new SameOriginAuthSafeRedirectHandler(new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
             ConnectTimeout = TimeSpan.FromSeconds(10),
@@ -84,7 +84,7 @@ public sealed class DeskBoxAiService
             KeepAlivePingTimeout = TimeSpan.FromSeconds(90),
             AutomaticDecompression = System.Net.DecompressionMethods.All,
             ConnectCallback = CustomWidgetNetworkSecurity.ConnectToValidatedLocalOrPublicIpAsync
-        }))
+        })))
         {
             // Streaming requests wait until the upstream gateway/model finishes, errors out,
             // TCP keep-alive detects a dead connection, or the user cancels.
