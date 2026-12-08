@@ -56,7 +56,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         WindowHandle = WindowNative.GetWindowHandle(this);
         _appWindow = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(WindowHandle));
         WindowShellState.TryHideFromSwitchers(_appWindow);
-        WindowShellState.TryApplyBorderlessOverlappedPresenter(_appWindow);
+        StripChrome();
         int square = 1; // DWMWCP_DONOTROUND
         Win32Helper.TrySetDwmWindowAttribute(WindowHandle, Win32Helper.DWMWA_WINDOW_CORNER_PREFERENCE, ref square);
         try
@@ -93,6 +93,21 @@ internal sealed partial class DeskOSStatusBarWindow : Window
 
     internal IntPtr WindowHandle { get; }
 
+    /// <summary>No title bar, border or resize frame, and no taskbar or Alt+Tab entry.</summary>
+    private void StripChrome()
+    {
+        WindowShellState.TryApplyFloatingPopupPresenter(_appWindow);
+        int exStyle = Win32Helper.GetWindowLong(WindowHandle, Win32Helper.GWL_EXSTYLE);
+        exStyle |= Win32Helper.WS_EX_TOOLWINDOW;
+        Win32Helper.SetWindowLongPtr(WindowHandle, Win32Helper.GWL_EXSTYLE, new IntPtr(exStyle));
+        int style = Win32Helper.GetWindowLong(WindowHandle, Win32Helper.GWL_STYLE);
+        style &= ~(Win32Helper.WS_CAPTION | Win32Helper.WS_BORDER | Win32Helper.WS_DLGFRAME | Win32Helper.WS_THICKFRAME);
+        Win32Helper.SetWindowLong(WindowHandle, Win32Helper.GWL_STYLE, style);
+        Win32Helper.SetWindowPos(WindowHandle, IntPtr.Zero, 0, 0, 0, 0,
+            Win32Helper.SWP_NOMOVE | Win32Helper.SWP_NOSIZE | Win32Helper.SWP_NOZORDER |
+            Win32Helper.SWP_NOACTIVATE | Win32Helper.SWP_FRAMECHANGED);
+    }
+
     /// <summary>Docks the bar at the top of the main screen (again after a display change).</summary>
     public void Dock()
     {
@@ -106,7 +121,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
             _activatedOnce = true;
             IntPtr previous = DeskOSAppBar.ForegroundWindow();
             Activate();
-            WindowShellState.TryApplyBorderlessOverlappedPresenter(_appWindow);
+            StripChrome();
             if (previous != IntPtr.Zero && previous != WindowHandle)
             {
                 _ = Win32Helper.SetForegroundWindow(previous);
@@ -116,6 +131,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         DeskOSAppBar.Bounds bounds = DeskOSAppBar.Dock(WindowHandle, _monitor, _heightPx, ref _registered);
         _appWindow.MoveAndResize(new Windows.Graphics.RectInt32(bounds.X, bounds.Y, bounds.Width, bounds.Height));
         _appWindow.Show(false);
+        StripChrome();
         DeskOSAppBar.KeepOnTop(WindowHandle);
         App.Log($"[DeskOS.Bar] Docked at {bounds.X},{bounds.Y} {bounds.Width}x{bounds.Height} registered={_registered}");
     }
