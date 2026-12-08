@@ -5476,5 +5476,16 @@
   "DeskOS.Cmd.PullFailed": "Couldn't pull {0}: {1}",
   "DeskOS.Cmd.WorkStarting": "Opening {0}…",
   "DeskOS.Cmd.ScriptDone": "{0} finished",
-  "DeskOS.Cmd.ScriptFailed": "{0} failed: {1}"
+  "DeskOS.Cmd.ScriptFailed": "{0} failed: {1}",
+  "DeskOS.Space.Opening": "Opening {0}…",
+  "DeskOS.Space.Opened": "{0} is open: {1} of {2} windows placed",
+  "DeskOS.Space.OpenedNoApps": "{0} is open",
+  "DeskOS.Space.Saved": "Saved Space {0}: {1} windows, {2} widgets",
+  "DeskOS.Space.SaveHintTitle": "Save open windows as a Space",
+  "DeskOS.Space.SaveHint": "Type 'save space' and a name in Alt+D, for example: save space ace-ai",
+  "DeskOS.Space.Folder": "Open the Spaces folder",
+  "DeskOS.Space.Open": "Open Space {0}",
+  "DeskOS.Space.Edit": "Edit Space {0}",
+  "DeskOS.Space.Save": "Save open windows as Space {0}",
+  "DeskOS.Space.SaveDetail": "Saves where your windows are and the board's widgets. Minimized windows are left out."
 }

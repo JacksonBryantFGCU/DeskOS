@@ -53,6 +53,22 @@ internal sealed class DeskOSCommandProvider
         }
     }
 
+    public static string SpacesFolder
+    {
+        get
+        {
+            string? env = Environment.GetEnvironmentVariable("DESKOS_SPACES");
+            if (!string.IsNullOrWhiteSpace(env))
+            {
+                return env;
+            }
+
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "DeskOS", "spaces");
+        }
+    }
+
+    public static string SpacePath(string name) => Path.Combine(SpacesFolder, DeskOSSpace.Slug(name) + ".json");
+
     public static string? DevKitScript
     {
         get
@@ -98,7 +114,9 @@ internal sealed class DeskOSCommandProvider
             ScanProjects(ProjectsRoot),
             ScanScripts(CommandsFolder),
             DevKitScript is not null,
-            CommandsFolder);
+            CommandsFolder,
+            ScanSpaces(SpacesFolder),
+            SpacesFolder);
     }
 
     /// <summary>Same rule as dev-kit: a folder with package.json, .git or frontend/, not starting with _ or .</summary>
@@ -153,6 +171,37 @@ internal sealed class DeskOSCommandProvider
             .Take(MaxProjects)
             .Select(p => p.Project)
             .ToList();
+    }
+
+    internal static List<DeskOSCommandCatalog.SpaceEntry> ScanSpaces(string folder)
+    {
+        var spaces = new List<DeskOSCommandCatalog.SpaceEntry>();
+        try
+        {
+            if (!Directory.Exists(folder))
+            {
+                return spaces;
+            }
+
+            foreach (string file in Directory.EnumerateFiles(folder, "*.json").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).Take(MaxScripts))
+            {
+                try
+                {
+                    DeskOSSpace.Space space = DeskOSSpace.FromJson(File.ReadAllText(file), Path.GetFileNameWithoutExtension(file));
+                    spaces.Add(new DeskOSCommandCatalog.SpaceEntry(space.Name, file, DeskOSSpace.Describe(space)));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                {
+                    App.Log($"[DeskOS] Skipping Space file {Path.GetFileName(file)}: {ex.Message}");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            App.Log($"[DeskOS] Spaces folder scan failed: {ex.Message}");
+        }
+
+        return spaces;
     }
 
     internal static List<DeskOSCommandCatalog.Script> ScanScripts(string folder)

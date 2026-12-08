@@ -5,8 +5,8 @@
 ; ISCC /DDeskBoxNativeAot=1 /DDeskBoxBundledRuntime=1 /DMyAppReleaseDir=<publish 目录> DeskBox.arm64.iss
 
 #define MyAppName "DeskOS"
-#define MyAppVersion "1.8.0"
-#define MyAppVersionInfo "1.8.0.0"
+#define MyAppVersion "1.9.0"
+#define MyAppVersionInfo "1.9.0.0"
 #define MyAppPublisher "Jackson Bryant"
 #define MyAppExeName "DeskBox.exe"
 #define MyAppOutputBaseName "DeskOS_Setup"

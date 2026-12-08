@@ -58,6 +58,28 @@ public partial class App
 
                 break;
 
+            case DeskOSCommandCatalog.KindSpaceOpen:
+                await Task.Delay(150);
+                _ = OpenDeskOSSpaceAsync(argument);
+                break;
+
+            case DeskOSCommandCatalog.KindSpaceSave:
+                _ = SaveDeskOSSpaceAsync(argument);
+                break;
+
+            case DeskOSCommandCatalog.KindSpaceEdit:
+                OpenDeskOSSpaceFile(argument);
+                break;
+
+            case DeskOSCommandCatalog.KindSpaceSaveHint:
+                DeskOSCommandRunner.Notify?.Invoke(LocalizationService.T("DeskOS.Space.SaveHint"), true);
+                break;
+
+            case DeskOSCommandCatalog.KindSpacesFolder:
+                Directory.CreateDirectory(DeskOSCommandProvider.SpacesFolder);
+                OpenDeskOSSpaceFile(DeskOSCommandProvider.SpacesFolder);
+                break;
+
             default:
                 // Process work stays off the UI thread.
                 _ = Task.Run(() => DeskOSCommandRunner.RunAsync(kind, argument));

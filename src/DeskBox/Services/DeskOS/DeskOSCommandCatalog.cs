@@ -28,6 +28,11 @@ internal static partial class DeskOSCommandCatalog
     public const string KindWork = "work";
     public const string KindScript = "script";
     public const string KindNewApp = "new-app";
+    public const string KindSpaceOpen = "space";
+    public const string KindSpaceEdit = "space-edit";
+    public const string KindSpaceSave = "space-save";
+    public const string KindSpaceSaveHint = "space-save-hint";
+    public const string KindSpacesFolder = "spaces-folder";
 
     public static readonly string[] NewAppTemplates = ["vite", "fullstack", "next"];
 
@@ -45,11 +50,15 @@ internal static partial class DeskOSCommandCatalog
 
     public sealed record ScriptHeader(string? Title, string? Description, bool UseTerminal);
 
+    public sealed record SpaceEntry(string Name, string Path, string Description);
+
     public sealed record Sources(
         IReadOnlyList<Project> Projects,
         IReadOnlyList<Script> Scripts,
         bool DevKitInstalled,
-        string CommandsFolder);
+        string CommandsFolder,
+        IReadOnlyList<SpaceEntry>? Spaces = null,
+        string? SpacesFolder = null);
 
     public static string ActionId(string kind, string? argument = null) =>
         string.IsNullOrEmpty(argument) ? ActionPrefix + kind : $"{ActionPrefix}{kind}:{argument}";
@@ -87,7 +96,27 @@ internal static partial class DeskOSCommandCatalog
             new(ActionId(KindBoard), t("DeskOS.Cmd.Board"), t("DeskOS.Cmd.BoardHint"), "\uE8A9", "board widgets panel show hide raise", true),
             new(ActionId(KindLayouts), t("DeskOS.Cmd.Layouts"), t("DeskOS.Cmd.LayoutsHint"), "\uE80A", "board layout snap columns grid", true),
             new(ActionId(KindCommandsFolder), t("DeskOS.Cmd.CommandsFolder"), sources.CommandsFolder, "\uE8B7", "script commands folder custom ps1", true),
+            new(ActionId(KindSpaceSaveHint), t("DeskOS.Space.SaveHintTitle"), t("DeskOS.Space.SaveHint"), "\uE74E", "space save new windows layout workspace", true),
+            new(ActionId(KindSpacesFolder), t("DeskOS.Space.Folder"), sources.SpacesFolder, "\uE8B7", "spaces folder workspace layouts json", true),
         };
+
+        foreach (SpaceEntry space in sources.Spaces ?? [])
+        {
+            commands.Add(new Command(
+                ActionId(KindSpaceOpen, space.Path),
+                Format(t("DeskOS.Space.Open"), space.Name),
+                space.Description,
+                "\uE8A1",
+                "space open switch workspace project " + space.Name,
+                true));
+            commands.Add(new Command(
+                ActionId(KindSpaceEdit, space.Path),
+                Format(t("DeskOS.Space.Edit"), space.Name),
+                space.Path,
+                "\uE70F",
+                "space edit change json workspace " + space.Name,
+                false));
+        }
 
         foreach (Script script in sources.Scripts)
         {
@@ -279,6 +308,14 @@ internal static partial class DeskOSCommandCatalog
         supabase = m.Groups["supabase"].Success;
         return Array.IndexOf(NewAppTemplates, template) >= 0 && ValidProjectName().IsMatch(name);
     }
+
+    public static Command SaveSpaceCommand(string name, Func<string, string> t) => new(
+        ActionId(KindSpaceSave, name),
+        Format(t("DeskOS.Space.Save"), name),
+        t("DeskOS.Space.SaveDetail"),
+        "\uE74E",
+        "space save",
+        false);
 
     public static Command NewAppCommand(string template, string name, bool supabase, Func<string, string> t)
     {

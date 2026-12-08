@@ -108,6 +108,89 @@ internal static class DeskOSCommandRunner
         using Process? started = Process.Start(fallback);
     }
 
+    /// <summary>Starts a program for a Space. Returns false if it could not be started.</summary>
+    internal static bool StartProgram(string file, string arguments, string? workingDirectory)
+    {
+        try
+        {
+            bool isScript = file.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) ||
+                            file.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
+            var info = new ProcessStartInfo(isScript || Path.IsPathRooted(file) ? file : FindOnPath(file + ".exe") ?? FindOnPath(file + ".cmd") ?? file)
+            {
+                Arguments = arguments,
+                UseShellExecute = !isScript,
+                CreateNoWindow = isScript,
+            };
+            if (!string.IsNullOrWhiteSpace(workingDirectory) && Directory.Exists(workingDirectory))
+            {
+                info.WorkingDirectory = workingDirectory;
+            }
+
+            using Process? _ = Process.Start(info);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            App.Log($"[DeskOS] Could not start {file}: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>Opens one new Windows Terminal window with a tab per command, each in its folder.</summary>
+    internal static bool StartTerminalCommands(IReadOnlyList<(string Folder, string Command)> commands)
+    {
+        if (commands.Count == 0)
+        {
+            return false;
+        }
+
+        string shell = FindPowerShell();
+        string? wt = FindOnPath("wt.exe");
+        try
+        {
+            if (wt is null)
+            {
+                foreach ((string folder, string command) in commands)
+                {
+                    var single = new ProcessStartInfo(shell) { UseShellExecute = true, WorkingDirectory = folder };
+                    single.ArgumentList.Add("-NoExit");
+                    single.ArgumentList.Add("-EncodedCommand");
+                    single.ArgumentList.Add(Encode(command));
+                    using Process? started = Process.Start(single);
+                }
+
+                return true;
+            }
+
+            var info = new ProcessStartInfo(wt) { UseShellExecute = false };
+            info.ArgumentList.Add("-w");
+            info.ArgumentList.Add("new");
+            for (int i = 0; i < commands.Count; i++)
+            {
+                if (i > 0)
+                {
+                    info.ArgumentList.Add(";");
+                    info.ArgumentList.Add("new-tab");
+                }
+
+                info.ArgumentList.Add("-d");
+                info.ArgumentList.Add(commands[i].Folder);
+                info.ArgumentList.Add(shell);
+                info.ArgumentList.Add("-NoExit");
+                info.ArgumentList.Add("-EncodedCommand");
+                info.ArgumentList.Add(Encode(commands[i].Command));
+            }
+
+            using Process? _ = Process.Start(info);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            App.Log($"[DeskOS] Could not start terminal commands: {ex.Message}");
+            return false;
+        }
+    }
+
     private static void StartShell(string target)
     {
         using Process? _ = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });

@@ -2501,6 +2501,20 @@ public sealed class SearchEngineService : IDisposable
                 });
             }
 
+            if (DeskOSSpace.TryParseSaveQuery(effectiveQuery, out string spaceName))
+            {
+                DeskOSCommandCatalog.Command save = DeskOSCommandCatalog.SaveSpaceCommand(spaceName, _localizationService.T);
+                results.Add(new SearchResultItem
+                {
+                    Kind = SearchResultKind.Action,
+                    Title = save.Title,
+                    Subtitle = save.Subtitle,
+                    ActionId = save.ActionId,
+                    Glyph = save.Glyph,
+                    RelevanceScore = 10400
+                });
+            }
+
             List<DeskOSCommandCatalog.Command> commands = DeskOSCommandCatalog.Build(sources, _localizationService.T);
             int limit = commandScope ? 40 : 8;
             foreach (var (command, score) in DeskOSCommandCatalog.Match(commands, effectiveQuery).Take(limit))
