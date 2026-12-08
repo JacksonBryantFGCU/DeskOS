@@ -2234,6 +2234,13 @@ public sealed class SearchEngineService : IDisposable
         var results = new List<SearchResultItem>();
         string effectiveQuery = parsed.EffectiveQuery;
 
+        // DeskOS '@' (Spaces) and '#' (add widgets) list only their own commands.
+        if (parsed.DeskOSFilter is not null)
+        {
+            AddDeskOSFilteredCommands(results, parsed.DeskOSFilter, effectiveQuery);
+            return results;
+        }
+
         // 1. Inline Calculator (top-hit card when user types e.g. "=128*3.5" or "(1920-660)/2").
         if (parsed.Scope == SearchInlineScope.None &&
             _settingsService.Settings.Search.SearchIncludeCalculator &&
@@ -2533,6 +2540,53 @@ public sealed class SearchEngineService : IDisposable
         catch (Exception ex)
         {
             App.Log($"[DeskOS] Command search failed: {ex.Message}");
+        }
+    }
+
+    private void AddDeskOSFilteredCommands(List<SearchResultItem> results, string filter, string effectiveQuery)
+    {
+        try
+        {
+            List<DeskOSCommandCatalog.Command> commands;
+            if (string.Equals(filter, SearchQuerySyntaxParser.DeskOSSpacesFilter, StringComparison.Ordinal))
+            {
+                if (DeskOSCommandCatalog.TryParseSpaceShortSave(effectiveQuery, out string spaceName))
+                {
+                    DeskOSCommandCatalog.Command save = DeskOSCommandCatalog.SaveSpaceCommand(spaceName, _localizationService.T);
+                    results.Add(new SearchResultItem
+                    {
+                        Kind = SearchResultKind.Action,
+                        Title = save.Title,
+                        Subtitle = save.Subtitle,
+                        ActionId = save.ActionId,
+                        Glyph = save.Glyph,
+                        RelevanceScore = 10400
+                    });
+                }
+
+                commands = DeskOSCommandCatalog.BuildSpaces(DeskOSCommandProvider.Shared.GetSources(), _localizationService.T);
+            }
+            else
+            {
+                commands = DeskOSCommandCatalog.BuildWidgets(DeskOSCommandProvider.Shared.GetWidgets(), _localizationService.T);
+            }
+
+            foreach (var (command, score) in DeskOSCommandCatalog.Match(commands, effectiveQuery).Take(40))
+            {
+                results.Add(new SearchResultItem
+                {
+                    Kind = SearchResultKind.Action,
+                    Title = command.Title,
+                    Subtitle = command.Subtitle,
+                    ActionId = command.ActionId,
+                    Glyph = command.Glyph,
+                    RelevanceScore = score
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log($"[DeskOS] Filtered command search failed: {ex.Message}");
         }
     }
 

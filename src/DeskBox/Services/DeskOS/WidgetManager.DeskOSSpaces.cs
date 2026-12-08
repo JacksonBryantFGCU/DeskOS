@@ -64,29 +64,45 @@ public sealed partial class WidgetManager
             : null;
     }
 
-    /// <summary>Shows the Space's widgets, hides the other custom and built-in widgets, and sets the layout.</summary>
-    internal async Task<int> ApplyDeskOSSpaceBoardAsync(IReadOnlyList<string> entries, string? layout)
+    /// <summary>What opening a Space did to the board: how many widgets changed, and the names it hid.</summary>
+    internal sealed record DeskOSSpaceBoardResult(int Changes, IReadOnlyList<string> Hidden);
+
+    /// <summary>
+    /// Shows the Space's widgets, hides the other custom and built-in widgets (unless
+    /// <paramref name="hideOthers"/> is false), and sets the layout.
+    /// </summary>
+    internal async Task<DeskOSSpaceBoardResult> ApplyDeskOSSpaceBoardAsync(IReadOnlyList<string> entries, string? layout, bool hideOthers = true)
     {
         if (!HasUiThreadAccess())
         {
-            return await RunOnUiThreadAsync(() => ApplyDeskOSSpaceBoardAsync(entries, layout));
+            return await RunOnUiThreadAsync(() => ApplyDeskOSSpaceBoardAsync(entries, layout, hideOthers));
         }
 
         var wanted = new HashSet<string>(entries, StringComparer.Ordinal);
         int changes = 0;
+        var hidden = new List<string>();
 
         // Hide what the Space doesn't use.
         foreach (IDesktopWidgetWindow window in GetLoadedDesktopWindows()
                      .Where(IsDeskOSSpaceShown)
                      .ToList())
         {
+            if (!hideOthers)
+            {
+                break;
+            }
+
             string? entry = DeskOSSpaceEntry(window.Config);
             if (entry is null || wanted.Contains(entry))
             {
                 continue;
             }
 
-            await SetDeskOSSpaceEntryEnabledAsync(entry, enabled: false);
+            if (await SetDeskOSSpaceEntryEnabledAsync(entry, enabled: false))
+            {
+                hidden.Add(DeskOSSpaceWidgetName(window.Config));
+            }
+
             changes++;
         }
 
@@ -127,9 +143,27 @@ public sealed partial class WidgetManager
             SaveDeskOSBoardState(board);
         }
 
-        App.Log($"[DeskOS.Spaces] Board applied widgets={entries.Count} changes={changes} layout={layout ?? "(unchanged)"}");
+        App.Log($"[DeskOS.Spaces] Board applied widgets={entries.Count} changes={changes} hidden={hidden.Count} layout={layout ?? "(unchanged)"}");
         DeskOSBoardTick();
-        return changes;
+        return new DeskOSSpaceBoardResult(changes, hidden.Distinct(StringComparer.Ordinal).ToList());
+    }
+
+    private string DeskOSSpaceWidgetName(WidgetConfig config)
+    {
+        if (config.WidgetKind != WidgetKind.Custom)
+        {
+            foreach ((WidgetKind kind, string titleKey, _, _, _) in DeskOSDrawerFeatureWidgets)
+            {
+                if (kind == config.WidgetKind)
+                {
+                    return Localized(titleKey, kind.ToString());
+                }
+            }
+
+            return config.WidgetKind.ToString();
+        }
+
+        return string.IsNullOrWhiteSpace(config.Name) ? Localized("DeskOS.Space.UnnamedWidget", "Custom widget") : config.Name;
     }
 
     private string? ResolveDeskOSSpaceEntryId(string entry)

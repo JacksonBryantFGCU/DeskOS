@@ -274,7 +274,13 @@ internal sealed partial class DeskOSStatusBarWindow : Window
             string tip = github.LatestRun is { } run
                 ? $"{run.Workflow}: {run.Conclusion ?? run.Status}"
                 : github.Repo;
-            _right.Children.Add(Segment("\uE8F1", $"PR {github.OpenPullRequests}{ci}", prMenu, tooltip: tip));
+            if (github.Stale)
+            {
+                string checkedAt = github.CheckedAtUtc == default ? "?" : github.CheckedAtUtc.ToLocalTime().ToString("t", System.Globalization.CultureInfo.CurrentCulture);
+                tip = string.Format(System.Globalization.CultureInfo.CurrentCulture, T("DeskOS.Bar.GitHubStale", "GitHub didn't answer. Showing the result from {0}."), checkedAt) + "\n" + tip;
+            }
+
+            _right.Children.Add(Segment("\uE8F1", $"PR {github.OpenPullRequests}{ci}", prMenu, dim: github.Stale, tooltip: tip));
         }
 
         if (s.Claude is { } claude)

@@ -17,6 +17,8 @@ public partial class App
     private const string DeskOSStatusBarStateFile = "deskos-statusbar.txt";
     private static readonly TimeSpan DeskOSBarTick = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan DeskOSGitHubInterval = TimeSpan.FromMinutes(3);
+    private const long DeskOSGitIdleTicks = 15; // ~30 s at the 2 s bar tick
+    private const long DeskOSClaudeRescanTicks = 30; // ~60 s safety rescan beside the watcher
     private static readonly TimeSpan DeskOSClaudeRecent = TimeSpan.FromHours(12);
 
     private DeskOSStatusBarWindow? _deskOSBar;
@@ -36,6 +38,11 @@ public partial class App
         public string? GitHubFolder;
         public DateTime GitHubAtUtc;
         public DeskOSDevStatus.GitHubStatus? GitHub;
+        public string? GitStamp;
+        public long GitTick;
+        public FileSystemWatcher? ClaudeWatcher;
+        public string? ClaudeChangedFile;
+        public long ClaudeScanTick;
         public string? ClaudeFile;
         public DateTime ClaudeFileWriteUtc;
         public List<string> ClaudeTail = [];
@@ -118,6 +125,11 @@ public partial class App
     {
         _deskOSBarTimer?.Stop();
         _deskOSBarTimer = null;
+        if (_deskOSBarState.ClaudeWatcher is { } watcher)
+        {
+            _deskOSBarState.ClaudeWatcher = null;
+            watcher.Dispose();
+        }
         if (_deskOSBar is { } bar)
         {
             _deskOSBar = null;
@@ -215,21 +227,42 @@ public partial class App
 
         string? project = state.ProjectFolder;
         bool projectChanged = !string.Equals(project, state.GitFolder, StringComparison.OrdinalIgnoreCase);
-        if (project is not null && (projectChanged || tick % 3 == 0))
+        // git status runs when the project changes, when .git changes (commit, stage,
+        // checkout, fetch), and otherwise every ~30 seconds for edits in the working tree.
+        string? stamp = project is null ? null : DeskOSDevStatus.GitStamp(project);
+        bool gitDue = projectChanged ||
+                      tick - state.GitTick >= DeskOSGitIdleTicks ||
+                      (stamp is not null && !string.Equals(stamp, state.GitStamp, StringComparison.Ordinal));
+        if (project is not null && gitDue)
         {
             state.GitFolder = project;
+            state.GitStamp = stamp;
+            state.GitTick = tick;
             state.Git = Directory.Exists(Path.Combine(project, ".git")) || File.Exists(Path.Combine(project, ".git"))
                 ? await ReadDeskOSGitAsync(project)
                 : null;
         }
 
+        bool sameGitHubFolder = string.Equals(project, state.GitHubFolder, StringComparison.OrdinalIgnoreCase);
         if (project is not null &&
-            (!string.Equals(project, state.GitHubFolder, StringComparison.OrdinalIgnoreCase) ||
-             DateTime.UtcNow - state.GitHubAtUtc > DeskOSGitHubInterval))
+            (!sameGitHubFolder || DateTime.UtcNow - state.GitHubAtUtc > DeskOSGitHubInterval))
         {
             state.GitHubFolder = project;
             state.GitHubAtUtc = DateTime.UtcNow;
-            state.GitHub = state.Git is null ? null : await ReadDeskOSGitHubAsync(project);
+            if (state.Git is null)
+            {
+                state.GitHub = null;
+            }
+            else
+            {
+                (DeskOSDevStatus.GitHubStatus? github, bool failed) = await ReadDeskOSGitHubAsync(project);
+                state.GitHub = DeskOSDevStatus.MergeGitHub(sameGitHubFolder ? state.GitHub : null, github, failed);
+                if (failed)
+                {
+                    // Try again in a minute rather than waiting the full interval.
+                    state.GitHubAtUtc = DateTime.UtcNow - DeskOSGitHubInterval + TimeSpan.FromMinutes(1);
+                }
+            }
         }
 
         var spaces = (sources.Spaces ?? []).Select(s => (s.Name, s.Path)).ToList();
@@ -248,7 +281,7 @@ public partial class App
         return result.ExitCode == 0 ? DeskOSDevStatus.ParseGitStatus(result.Output) : null;
     }
 
-    private static async Task<DeskOSDevStatus.GitHubStatus?> ReadDeskOSGitHubAsync(string folder)
+    private static async Task<(DeskOSDevStatus.GitHubStatus? Status, bool Failed)> ReadDeskOSGitHubAsync(string folder)
     {
         string git = DeskOSCommandRunner.FindOnPath("git.exe") ?? "git";
         DeskOSCommandRunner.RunResult remote = await DeskOSCommandRunner.RunHiddenAsync(git, ["-C", folder, "remote", "get-url", "origin"], folder);
@@ -256,7 +289,7 @@ public partial class App
         string? gh = DeskOSCommandRunner.FindOnPath("gh.exe");
         if (repo is null || gh is null)
         {
-            return null;
+            return (null, false);
         }
 
         DeskOSCommandRunner.RunResult prs = await DeskOSCommandRunner.RunHiddenAsync(
@@ -270,13 +303,14 @@ public partial class App
         if (prs.ExitCode != 0 && runs.ExitCode != 0)
         {
             Log($"[DeskOS.Bar] gh failed for {repo}: {DeskOSCommandCatalog.SummarizeOutput(prs.Error)}");
-            return null;
+            return (null, true);
         }
 
-        return new DeskOSDevStatus.GitHubStatus(
+        return (new DeskOSDevStatus.GitHubStatus(
             repo,
             prs.ExitCode == 0 ? DeskOSDevStatus.ParsePullRequestCount(prs.Output) : 0,
-            runs.ExitCode == 0 ? DeskOSDevStatus.ParseLatestRun(runs.Output) : null);
+            runs.ExitCode == 0 ? DeskOSDevStatus.ParseLatestRun(runs.Output) : null,
+            DateTime.UtcNow), false);
     }
 
     /// <summary>Finds the newest Claude Code transcript and reads its last lines when it changes.</summary>
@@ -284,9 +318,18 @@ public partial class App
     {
         try
         {
-            if (state.ClaudeFile is null || tick % 3 == 0)
+            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "projects");
+            EnsureDeskOSClaudeWatcher(state, root);
+            if (Interlocked.Exchange(ref state.ClaudeChangedFile, null) is { } changed && File.Exists(changed))
             {
-                string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "projects");
+                // The watcher saw a transcript being written: it is the newest one.
+                state.ClaudeFile = changed;
+            }
+            else if (state.ClaudeFile is null ||
+                     state.ClaudeWatcher is null ||
+                     tick - state.ClaudeScanTick >= DeskOSClaudeRescanTicks)
+            {
+                state.ClaudeScanTick = tick;
                 if (!Directory.Exists(root))
                 {
                     return;
@@ -316,6 +359,49 @@ public partial class App
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+        }
+    }
+
+    /// <summary>Watches Claude Code's transcripts so the bar doesn't rescan the folder every tick.</summary>
+    private static void EnsureDeskOSClaudeWatcher(DeskOSBarState state, string root)
+    {
+        if (state.ClaudeWatcher is not null || !Directory.Exists(root))
+        {
+            return;
+        }
+
+        try
+        {
+            var watcher = new FileSystemWatcher(root, "*.jsonl")
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
+                InternalBufferSize = 16 * 1024,
+            };
+            void OnChanged(object? sender, FileSystemEventArgs e)
+            {
+                if (!e.FullPath.Contains(Path.DirectorySeparatorChar + "subagents" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    Volatile.Write(ref state.ClaudeChangedFile, e.FullPath);
+                }
+            }
+
+            watcher.Changed += OnChanged;
+            watcher.Created += OnChanged;
+            watcher.Error += (_, _) =>
+            {
+                // Overflow or the folder went away: fall back to scanning until rebuilt.
+                if (Interlocked.Exchange(ref state.ClaudeWatcher, null) is { } broken)
+                {
+                    broken.Dispose();
+                }
+            };
+            watcher.EnableRaisingEvents = true;
+            state.ClaudeWatcher = watcher;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            Log($"[DeskOS.Bar] Claude watcher unavailable: {ex.Message}");
         }
     }
 

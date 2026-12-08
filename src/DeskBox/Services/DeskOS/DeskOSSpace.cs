@@ -43,11 +43,16 @@ internal static partial class DeskOSSpace
         string? TitleContains,
         Zone Zone,
         Box? Monitor,
-        bool Maximized);
+        bool Maximized,
+        string? Aumid = null);
 
     public sealed record Command(string? Dir, string Run);
 
-    public sealed record Board(IReadOnlyList<string> Widgets, string? Layout);
+    /// <summary>
+    /// The board a Space shows. <paramref name="HideOthers"/> (JSON "hideOtherWidgets", default
+    /// true) turns off the widgets the Space doesn't list; false only adds the Space's widgets.
+    /// </summary>
+    public sealed record Board(IReadOnlyList<string> Widgets, string? Layout, bool HideOthers = true);
 
     public sealed record Space(
         string Name,
@@ -135,13 +140,14 @@ internal static partial class DeskOSSpace
 
         if (string.IsNullOrWhiteSpace(app.Path))
         {
-            return null;
+            return AppsFolderLaunch(app.Aumid);
         }
 
         string file = app.Path;
         if (IsStoreAppPath(file))
         {
-            // Store apps can't be started from their install folder; use their App Execution Alias.
+            // Store apps can't be started from their install folder. Use their App Execution
+            // Alias when they have one (it takes arguments), else start them by their app id.
             string alias = System.IO.Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Microsoft",
@@ -149,7 +155,7 @@ internal static partial class DeskOSSpace
                 System.IO.Path.GetFileName(file));
             if (!File.Exists(alias))
             {
-                return null;
+                return AppsFolderLaunch(app.Aumid);
             }
 
             file = alias;
@@ -162,6 +168,12 @@ internal static partial class DeskOSSpace
 
         return (file, args);
     }
+
+    /// <summary>Starts a packaged app by its AppUserModelID, the way the Start menu does.</summary>
+    public static (string File, string Args)? AppsFolderLaunch(string? aumid) =>
+        string.IsNullOrWhiteSpace(aumid) || aumid.IndexOfAny(['"', ' ']) >= 0
+            ? null
+            : ("explorer.exe", @"shell:AppsFolder\" + aumid);
 
     public static bool IsStoreAppPath(string path) =>
         path.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) &&
@@ -341,6 +353,7 @@ internal static partial class DeskOSSpace
                 w.WriteString("name", app.Name);
                 w.WriteString("process", app.Process);
                 WriteOptional(w, "path", app.Path);
+                WriteOptional(w, "aumid", app.Aumid);
                 WriteOptional(w, "launch", app.Launch);
                 WriteOptional(w, "args", app.Args);
                 WriteOptional(w, "titleContains", app.TitleContains);
@@ -390,6 +403,11 @@ internal static partial class DeskOSSpace
 
                 w.WriteEndArray();
                 WriteOptional(w, "layout", board.Layout);
+                if (!board.HideOthers)
+                {
+                    w.WriteBoolean("hideOtherWidgets", false);
+                }
+
                 w.WriteEndObject();
             }
 
@@ -440,7 +458,8 @@ internal static partial class DeskOSSpace
                     String(a, "titleContains"),
                     zone,
                     monitor,
-                    a.TryGetProperty("maximized", out JsonElement max) && max.ValueKind == JsonValueKind.True));
+                    a.TryGetProperty("maximized", out JsonElement max) && max.ValueKind == JsonValueKind.True,
+                    String(a, "aumid")));
             }
         }
 
@@ -472,7 +491,8 @@ internal static partial class DeskOSSpace
                 }
             }
 
-            board = new Board(widgets, String(b, "layout"));
+            bool hideOthers = !(b.TryGetProperty("hideOtherWidgets", out JsonElement h) && h.ValueKind == JsonValueKind.False);
+            board = new Board(widgets, String(b, "layout"), hideOthers);
         }
 
         return new Space(name, String(root, "folder"), apps, commands, board);
