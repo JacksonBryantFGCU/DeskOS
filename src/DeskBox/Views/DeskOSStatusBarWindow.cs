@@ -29,6 +29,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
     private readonly Actions _actions;
     private bool _registered;
     private bool _hiddenForFullScreen;
+    private bool _activatedOnce;
     private DeskOSAppBar.Bounds _monitor;
     private int _heightPx;
 
@@ -98,6 +99,20 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         _monitor = DeskOSAppBar.PrimaryMonitor();
         double scale = Win32Helper.GetDpiScaleForWindow(WindowHandle, null);
         _heightPx = (int)Math.Round(HeightDip * (scale <= 0 ? 1 : scale));
+        if (!_activatedOnce)
+        {
+            // XAML content only renders after the window has been activated once. Give focus
+            // straight back to whatever had it.
+            _activatedOnce = true;
+            IntPtr previous = DeskOSAppBar.ForegroundWindow();
+            Activate();
+            WindowShellState.TryApplyBorderlessOverlappedPresenter(_appWindow);
+            if (previous != IntPtr.Zero && previous != WindowHandle)
+            {
+                _ = Win32Helper.SetForegroundWindow(previous);
+            }
+        }
+
         DeskOSAppBar.Bounds bounds = DeskOSAppBar.Dock(WindowHandle, _monitor, _heightPx, ref _registered);
         _appWindow.MoveAndResize(new Windows.Graphics.RectInt32(bounds.X, bounds.Y, bounds.Width, bounds.Height));
         _appWindow.Show(false);

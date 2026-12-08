@@ -135,6 +135,8 @@ internal static unsafe class DeskOSAppBar
                !IsDesktopClass(foreground);
     }
 
+    public static IntPtr ForegroundWindow() => GetForegroundWindow();
+
     /// <summary>The title of the window you're using, for working out which project you're on.</summary>
     public static string ForegroundTitle()
     {
