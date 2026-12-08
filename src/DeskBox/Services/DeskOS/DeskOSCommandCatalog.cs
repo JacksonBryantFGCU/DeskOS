@@ -33,6 +33,7 @@ internal static partial class DeskOSCommandCatalog
     public const string KindSpaceSave = "space-save";
     public const string KindSpaceSaveHint = "space-save-hint";
     public const string KindSpacesFolder = "spaces-folder";
+    public const string KindStatusBar = "status-bar";
 
     public static readonly string[] NewAppTemplates = ["vite", "fullstack", "next"];
 
@@ -96,6 +97,7 @@ internal static partial class DeskOSCommandCatalog
             new(ActionId(KindBoard), t("DeskOS.Cmd.Board"), t("DeskOS.Cmd.BoardHint"), "\uE8A9", "board widgets panel show hide raise", true),
             new(ActionId(KindLayouts), t("DeskOS.Cmd.Layouts"), t("DeskOS.Cmd.LayoutsHint"), "\uE80A", "board layout snap columns grid", true),
             new(ActionId(KindCommandsFolder), t("DeskOS.Cmd.CommandsFolder"), sources.CommandsFolder, "\uE8B7", "script commands folder custom ps1", true),
+            new(ActionId(KindStatusBar), t("DeskOS.Cmd.StatusBar"), t("DeskOS.Cmd.StatusBarHint"), "\uE8A0", "status bar top git ports servers claude github hud show hide", true),
             new(ActionId(KindSpaceSaveHint), t("DeskOS.Space.SaveHintTitle"), t("DeskOS.Space.SaveHint"), "\uE74E", "space save new windows layout workspace", true),
             new(ActionId(KindSpacesFolder), t("DeskOS.Space.Folder"), sources.SpacesFolder, "\uE8B7", "spaces folder workspace layouts json", true),
         };

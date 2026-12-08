@@ -58,6 +58,10 @@ public partial class App
 
                 break;
 
+            case DeskOSCommandCatalog.KindStatusBar:
+                ToggleDeskOSStatusBar();
+                break;
+
             case DeskOSCommandCatalog.KindSpaceOpen:
                 await Task.Delay(150);
                 _ = OpenDeskOSSpaceAsync(argument);

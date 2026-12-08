@@ -25,6 +25,8 @@ public partial class App
             manager.DeskOSCreateWidgetFromIdea = idea => ShowCustomWidgetStudio(widgetId: null, initialIdea: idea, autoStartGeneration: true);
             manager.StartDeskOSBoard(UiDispatcherQueue);
         }
+
+        StartDeskOSStatusBar();
     }
 
     private IReadOnlyList<NativeTrayMenuEntry> AddDeskOSTrayEntries(IReadOnlyList<NativeTrayMenuEntry> entries)

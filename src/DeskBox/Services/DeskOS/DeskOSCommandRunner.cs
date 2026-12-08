@@ -297,9 +297,9 @@ internal static class DeskOSCommandRunner
         }
     }
 
-    private readonly record struct RunResult(int ExitCode, string Output, string Error);
+    internal readonly record struct RunResult(int ExitCode, string Output, string Error);
 
-    private static async Task<RunResult> RunHiddenAsync(string file, IEnumerable<string> args, string workingDirectory)
+    internal static async Task<RunResult> RunHiddenAsync(string file, IEnumerable<string> args, string workingDirectory)
     {
         var info = new ProcessStartInfo(file)
         {

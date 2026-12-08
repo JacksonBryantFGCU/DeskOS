@@ -24,6 +24,13 @@ public partial class App
         try
         {
             DeskOSSpace.Space space = DeskOSSpace.FromJson(await File.ReadAllTextAsync(path), Path.GetFileNameWithoutExtension(path));
+            if (space.Folder is { Length: > 0 } spaceFolder)
+            {
+                // The status bar follows the Space you just opened.
+                _deskOSLastSpaceFolder = spaceFolder;
+                _deskOSBarState.ProjectFolder = spaceFolder;
+                _deskOSBarState.ProjectName = Path.GetFileName(spaceFolder.TrimEnd('\\', '/'));
+            }
             Log($"[DeskOS.Spaces] Opening '{space.Name}' apps={space.Apps.Count} commands={space.Commands.Count} board={(space.Board is null ? "-" : space.Board.Widgets.Count.ToString())}");
             DeskOSCommandRunner.Notify?.Invoke(DeskOSFormat(LocalizationService.T("DeskOS.Space.Opening"), space.Name), true);
 

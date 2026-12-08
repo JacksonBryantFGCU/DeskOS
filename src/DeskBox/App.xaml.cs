@@ -7282,6 +7282,8 @@ public partial class App : Application
 
     private async Task ShutdownApplicationOnUiCoreAsync()
     {
+        // DeskOS: give the top-of-screen space back to Windows.
+        try { StopDeskOSStatusBar(); } catch (Exception ex) { Log($"[Shutdown] DeskOS status bar: {ex.Message}"); }
         bool dependentTeardownCompleted = true;
         try
         {

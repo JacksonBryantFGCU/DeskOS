@@ -1,0 +1,409 @@
+using System.Diagnostics;
+using DeskBox.Platform;
+using DeskBox.Services;
+using DeskBox.Views;
+using Microsoft.UI.Dispatching;
+
+namespace DeskBox;
+
+/// <summary>
+/// DeskOS status bar: keeps the bar's information fresh. Every couple of seconds it works
+/// out which project you're on (from the window in front, the last Space you opened, or
+/// Claude Code's folder), and reads dev servers, git, GitHub and Claude Code status.
+/// Slow sources are polled less often: git every few seconds, GitHub every three minutes.
+/// </summary>
+public partial class App
+{
+    private const string DeskOSStatusBarStateFile = "deskos-statusbar.txt";
+    private static readonly TimeSpan DeskOSBarTick = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan DeskOSGitHubInterval = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan DeskOSClaudeRecent = TimeSpan.FromHours(12);
+
+    private DeskOSStatusBarWindow? _deskOSBar;
+    private DispatcherQueueTimer? _deskOSBarTimer;
+    private int _deskOSBarRefreshing;
+    private long _deskOSBarTicks;
+    private string? _deskOSLastSpaceFolder;
+    private readonly DeskOSBarState _deskOSBarState = new();
+
+    private sealed class DeskOSBarState
+    {
+        public string? ProjectName;
+        public string? ProjectFolder;
+        public string? GitFolder;
+        public DeskOSDevStatus.GitStatus? Git;
+        public List<DeskOSDevStatus.DevServer> Servers = [];
+        public string? GitHubFolder;
+        public DateTime GitHubAtUtc;
+        public DeskOSDevStatus.GitHubStatus? GitHub;
+        public string? ClaudeFile;
+        public DateTime ClaudeFileWriteUtc;
+        public List<string> ClaudeTail = [];
+        public DeskOSDevStatus.ClaudeState? LastClaudeState;
+    }
+
+    internal bool IsDeskOSStatusBarShown => _deskOSBar is not null;
+
+    private void StartDeskOSStatusBar()
+    {
+        if (ReadDeskOSStatusBarEnabled())
+        {
+            ShowDeskOSStatusBar();
+        }
+    }
+
+    internal void ToggleDeskOSStatusBar()
+    {
+        if (_deskOSBar is null)
+        {
+            ShowDeskOSStatusBar();
+            WriteDeskOSStatusBarEnabled(true);
+        }
+        else
+        {
+            StopDeskOSStatusBar();
+            WriteDeskOSStatusBarEnabled(false);
+        }
+    }
+
+    private void ShowDeskOSStatusBar()
+    {
+        if (_deskOSBar is not null)
+        {
+            return;
+        }
+
+        try
+        {
+            EnsureDeskOSCommandRunner();
+            var actions = new DeskOSStatusBarWindow.Actions(
+                LocalizationService,
+                folder => _ = Task.Run(() => DeskOSCommandRunner.RunAsync(DeskOSCommandCatalog.KindCode, folder)),
+                folder => _ = Task.Run(() => DeskOSCommandRunner.RunAsync(DeskOSCommandCatalog.KindTerminal, folder)),
+                folder => _ = Task.Run(async () =>
+                {
+                    await DeskOSCommandRunner.RunAsync(DeskOSCommandCatalog.KindPull, folder);
+                    _deskOSBarState.GitFolder = null;
+                }),
+                OpenDeskOSUrl,
+                StopDeskOSDevServer,
+                path => _ = OpenDeskOSSpaceAsync(path),
+                () =>
+                {
+                    StopDeskOSStatusBar();
+                    WriteDeskOSStatusBarEnabled(false);
+                    DeskOSCommandRunner.Notify?.Invoke(LocalizationService.T("DeskOS.Bar.HiddenHint"), true);
+                });
+            _deskOSBar = new DeskOSStatusBarWindow(actions);
+            _deskOSBar.Dock();
+            _deskOSBar.Show(new DeskOSStatusBarWindow.Model(
+                new DeskOSDevStatus.Snapshot(null, null, null, [], null, null),
+                []));
+
+            _deskOSBarTimer = UiDispatcherQueue.CreateTimer();
+            _deskOSBarTimer.Interval = DeskOSBarTick;
+            _deskOSBarTimer.Tick += (_, _) => TickDeskOSStatusBar();
+            _deskOSBarTimer.Start();
+            TickDeskOSStatusBar();
+            Log("[DeskOS.Bar] Started");
+        }
+        catch (Exception ex)
+        {
+            Log($"[DeskOS.Bar] Could not start: {ex}");
+            StopDeskOSStatusBar();
+        }
+    }
+
+    private void StopDeskOSStatusBar()
+    {
+        _deskOSBarTimer?.Stop();
+        _deskOSBarTimer = null;
+        if (_deskOSBar is { } bar)
+        {
+            _deskOSBar = null;
+            try
+            {
+                bar.Undock();
+                bar.Close();
+            }
+            catch (Exception ex)
+            {
+                Log($"[DeskOS.Bar] Close failed: {ex.Message}");
+            }
+        }
+    }
+
+    private void TickDeskOSStatusBar()
+    {
+        if (_deskOSBar is not { } bar)
+        {
+            return;
+        }
+
+        try
+        {
+            bar.Maintain();
+        }
+        catch (Exception ex)
+        {
+            Log($"[DeskOS.Bar] Maintain failed: {ex.Message}");
+        }
+
+        if (Interlocked.Exchange(ref _deskOSBarRefreshing, 1) == 1)
+        {
+            return;
+        }
+
+        long tick = ++_deskOSBarTicks;
+        string title = DeskOSAppBar.ForegroundTitle();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                DeskOSStatusBarWindow.Model model = await RefreshDeskOSStatusAsync(title, tick);
+                UiDispatcherQueue.TryEnqueue(() => _deskOSBar?.Show(model));
+            }
+            catch (Exception ex)
+            {
+                Log($"[DeskOS.Bar] Refresh failed: {ex.Message}");
+            }
+            finally
+            {
+                Volatile.Write(ref _deskOSBarRefreshing, 0);
+            }
+        });
+    }
+
+    private async Task<DeskOSStatusBarWindow.Model> RefreshDeskOSStatusAsync(string foregroundTitle, long tick)
+    {
+        DeskOSBarState state = _deskOSBarState;
+        DeskOSCommandCatalog.Sources sources = DeskOSCommandProvider.Shared.GetSources();
+        var projects = sources.Projects.Select(p => (p.Name, p.Path)).ToList();
+
+        // Claude Code first: its folder is a fallback for the current project.
+        RefreshDeskOSClaude(state, tick);
+        DeskOSDevStatus.ClaudeSession? claude = state.ClaudeTail.Count > 0
+            ? DeskOSDevStatus.ParseClaudeTranscriptTail(state.ClaudeTail, state.ClaudeFileWriteUtc, DateTime.UtcNow)
+            : null;
+        if (claude is not null && DateTime.UtcNow - claude.LastActivityUtc > DeskOSClaudeRecent)
+        {
+            claude = null;
+        }
+
+        NotifyDeskOSClaudeFinished(state, claude);
+
+        // Which project you're on.
+        if (DeskOSDevStatus.ProjectFromTitle(foregroundTitle, projects) is { } fromTitle)
+        {
+            state.ProjectName = fromTitle.Name;
+            state.ProjectFolder = fromTitle.Path;
+        }
+        else if (state.ProjectFolder is null)
+        {
+            string? folder = _deskOSLastSpaceFolder ?? claude?.Folder ?? projects.FirstOrDefault().Path;
+            if (folder is not null)
+            {
+                state.ProjectFolder = folder;
+                state.ProjectName = Path.GetFileName(folder.TrimEnd('\\', '/'));
+            }
+        }
+
+        if (tick % 2 == 1)
+        {
+            state.Servers = DeskOSDevStatus.FilterDevServers(DeskOSPortScanner.ListListeners());
+        }
+
+        string? project = state.ProjectFolder;
+        bool projectChanged = !string.Equals(project, state.GitFolder, StringComparison.OrdinalIgnoreCase);
+        if (project is not null && (projectChanged || tick % 3 == 0))
+        {
+            state.GitFolder = project;
+            state.Git = Directory.Exists(Path.Combine(project, ".git")) || File.Exists(Path.Combine(project, ".git"))
+                ? await ReadDeskOSGitAsync(project)
+                : null;
+        }
+
+        if (project is not null &&
+            (!string.Equals(project, state.GitHubFolder, StringComparison.OrdinalIgnoreCase) ||
+             DateTime.UtcNow - state.GitHubAtUtc > DeskOSGitHubInterval))
+        {
+            state.GitHubFolder = project;
+            state.GitHubAtUtc = DateTime.UtcNow;
+            state.GitHub = state.Git is null ? null : await ReadDeskOSGitHubAsync(project);
+        }
+
+        var spaces = (sources.Spaces ?? []).Select(s => (s.Name, s.Path)).ToList();
+        return new DeskOSStatusBarWindow.Model(
+            new DeskOSDevStatus.Snapshot(state.ProjectName, state.ProjectFolder, state.Git, state.Servers, state.GitHub, claude),
+            spaces);
+    }
+
+    private static async Task<DeskOSDevStatus.GitStatus?> ReadDeskOSGitAsync(string folder)
+    {
+        string git = DeskOSCommandRunner.FindOnPath("git.exe") ?? "git";
+        DeskOSCommandRunner.RunResult result = await DeskOSCommandRunner.RunHiddenAsync(
+            git,
+            ["--no-optional-locks", "-C", folder, "status", "--porcelain=v2", "--branch"],
+            folder);
+        return result.ExitCode == 0 ? DeskOSDevStatus.ParseGitStatus(result.Output) : null;
+    }
+
+    private static async Task<DeskOSDevStatus.GitHubStatus?> ReadDeskOSGitHubAsync(string folder)
+    {
+        string git = DeskOSCommandRunner.FindOnPath("git.exe") ?? "git";
+        DeskOSCommandRunner.RunResult remote = await DeskOSCommandRunner.RunHiddenAsync(git, ["-C", folder, "remote", "get-url", "origin"], folder);
+        string? repo = remote.ExitCode == 0 ? DeskOSDevStatus.ParseGitHubRemote(remote.Output) : null;
+        string? gh = DeskOSCommandRunner.FindOnPath("gh.exe");
+        if (repo is null || gh is null)
+        {
+            return null;
+        }
+
+        DeskOSCommandRunner.RunResult prs = await DeskOSCommandRunner.RunHiddenAsync(
+            gh,
+            ["pr", "list", "--repo", repo, "--state", "open", "--limit", "100", "--json", "number"],
+            folder);
+        DeskOSCommandRunner.RunResult runs = await DeskOSCommandRunner.RunHiddenAsync(
+            gh,
+            ["run", "list", "--repo", repo, "--limit", "1", "--json", "status,conclusion,workflowName,url"],
+            folder);
+        if (prs.ExitCode != 0 && runs.ExitCode != 0)
+        {
+            Log($"[DeskOS.Bar] gh failed for {repo}: {DeskOSCommandCatalog.SummarizeOutput(prs.Error)}");
+            return null;
+        }
+
+        return new DeskOSDevStatus.GitHubStatus(
+            repo,
+            prs.ExitCode == 0 ? DeskOSDevStatus.ParsePullRequestCount(prs.Output) : 0,
+            runs.ExitCode == 0 ? DeskOSDevStatus.ParseLatestRun(runs.Output) : null);
+    }
+
+    /// <summary>Finds the newest Claude Code transcript and reads its last lines when it changes.</summary>
+    private static void RefreshDeskOSClaude(DeskOSBarState state, long tick)
+    {
+        try
+        {
+            if (state.ClaudeFile is null || tick % 3 == 0)
+            {
+                string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "projects");
+                if (!Directory.Exists(root))
+                {
+                    return;
+                }
+
+                FileInfo? newest = new DirectoryInfo(root)
+                    .EnumerateFiles("*.jsonl", SearchOption.AllDirectories)
+                    .Where(f => !f.FullName.Contains(Path.DirectorySeparatorChar + "subagents" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(f => f.LastWriteTimeUtc)
+                    .FirstOrDefault();
+                state.ClaudeFile = newest?.FullName;
+            }
+
+            if (state.ClaudeFile is null)
+            {
+                return;
+            }
+
+            DateTime written = File.GetLastWriteTimeUtc(state.ClaudeFile);
+            if (written == state.ClaudeFileWriteUtc && state.ClaudeTail.Count > 0)
+            {
+                return;
+            }
+
+            state.ClaudeFileWriteUtc = written;
+            state.ClaudeTail = ReadDeskOSTail(state.ClaudeFile, 256 * 1024);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static List<string> ReadDeskOSTail(string path, int maxBytes)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        long start = Math.Max(0, stream.Length - maxBytes);
+        stream.Seek(start, SeekOrigin.Begin);
+        using var reader = new StreamReader(stream);
+        string text = reader.ReadToEnd();
+        List<string> lines = text.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        if (start > 0 && lines.Count > 0)
+        {
+            lines.RemoveAt(0); // partial first line
+        }
+
+        return lines;
+    }
+
+    /// <summary>A toast when Claude finishes, so you can look away while it works.</summary>
+    private void NotifyDeskOSClaudeFinished(DeskOSBarState state, DeskOSDevStatus.ClaudeSession? claude)
+    {
+        DeskOSDevStatus.ClaudeState? now = claude?.State;
+        DeskOSDevStatus.ClaudeState? before = state.LastClaudeState;
+        state.LastClaudeState = now;
+        if (before == DeskOSDevStatus.ClaudeState.Working &&
+            now == DeskOSDevStatus.ClaudeState.Ready &&
+            claude is not null &&
+            DateTime.UtcNow - claude.LastActivityUtc < TimeSpan.FromMinutes(2))
+        {
+            DeskOSCommandRunner.Notify?.Invoke(
+                DeskOSFormat(LocalizationService.T("DeskOS.Bar.ClaudeDone"), claude.Project ?? "Claude Code"),
+                true);
+        }
+    }
+
+    private static void OpenDeskOSUrl(string url)
+    {
+        try
+        {
+            using Process? _ = Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log($"[DeskOS.Bar] Could not open {url}: {ex.Message}");
+        }
+    }
+
+    private void StopDeskOSDevServer(DeskOSDevStatus.DevServer server)
+    {
+        try
+        {
+            using Process process = Process.GetProcessById(server.ProcessId);
+            process.Kill(entireProcessTree: true);
+            Log($"[DeskOS.Bar] Stopped {server.Process} pid={server.ProcessId} port={server.Port}");
+            DeskOSCommandRunner.Notify?.Invoke(DeskOSFormat(LocalizationService.T("DeskOS.Bar.Stopped"), server.Process, server.Port), true);
+        }
+        catch (Exception ex)
+        {
+            DeskOSCommandRunner.Notify?.Invoke(DeskOSFormat(LocalizationService.T("DeskOS.Cmd.Failed"), ex.Message), false);
+        }
+    }
+
+    private static string DeskOSStatusBarStatePath() =>
+        Path.Combine(DeskBoxDataPathService.Current.DataDirectory, DeskOSStatusBarStateFile);
+
+    private static bool ReadDeskOSStatusBarEnabled()
+    {
+        try
+        {
+            string path = DeskOSStatusBarStatePath();
+            return !File.Exists(path) || !File.ReadAllText(path).Contains("enabled=false", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    private static void WriteDeskOSStatusBarEnabled(bool enabled)
+    {
+        try
+        {
+            File.WriteAllText(DeskOSStatusBarStatePath(), enabled ? "enabled=true\n" : "enabled=false\n");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log($"[DeskOS.Bar] Could not save state: {ex.Message}");
+        }
+    }
+}
