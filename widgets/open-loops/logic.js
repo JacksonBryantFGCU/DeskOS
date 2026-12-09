@@ -6,6 +6,9 @@ const DAY = 86400000;
 
 function parseLoops(raw) {
   if (raw == null) return null;
+  // DeskOS parses JSON command output itself, so the state usually holds an
+  // object already; plain text only arrives straight from onSourceData.
+  if (typeof raw === "object") return Array.isArray(raw.loops) ? raw : null;
   const text = String(raw).replace(/^﻿/, "").trim();
   if (!text) return null;
   try {
