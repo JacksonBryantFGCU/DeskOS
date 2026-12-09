@@ -24,6 +24,8 @@ internal sealed partial class DeskOSStatusBarWindow : Window
 
     private readonly AppWindow _appWindow;
     private readonly Grid _root;
+    private readonly Grid _outer;
+    private readonly DeskOSGlassBackdrop _glass;
     private readonly StackPanel _left;
     private readonly StackPanel _middle;
     private readonly StackPanel _right;
@@ -79,7 +81,6 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         StripChrome();
         int square = 1; // DWMWCP_DONOTROUND
         Win32Helper.TrySetDwmWindowAttribute(WindowHandle, Win32Helper.DWMWA_WINDOW_CORNER_PREFERENCE, ref square);
-        ApplyLook(look);
 
         _left = Row();
         _middle = Row();
@@ -99,25 +100,19 @@ internal sealed partial class DeskOSStatusBarWindow : Window
 
         var barMenu = new MenuFlyout();
         barMenu.Opening += (_, _) => BuildBarMenu(barMenu);
-        _root.ContextFlyout = barMenu;
-        Content = _root;
+        var outer = new Grid { RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Colors.Transparent), Children = { _root } };
+        outer.ContextFlyout = barMenu;
+        _glass = new DeskOSGlassBackdrop(this, outer, look);
+        _outer = outer;
+        Content = _outer;
+        Closed += (_, _) => _glass.Dispose();
         Win32Helper.SetWindowTheme(WindowHandle, true);
     }
 
     internal IntPtr WindowHandle { get; }
 
     /// <summary>Glass (default), Clear or Solid.</summary>
-    public void ApplyLook(DeskOSGlassBackdrop.Look look)
-    {
-        try
-        {
-            SystemBackdrop = DeskOSGlassBackdrop.Create(look);
-        }
-        catch (Exception ex)
-        {
-            App.Log($"[DeskOS.Bar] Backdrop unavailable: {ex.Message}");
-        }
-    }
+    public void ApplyLook(DeskOSGlassBackdrop.Look look) => _glass.SetLook(look);
 
     private void BuildBarMenu(MenuFlyout menu)
     {

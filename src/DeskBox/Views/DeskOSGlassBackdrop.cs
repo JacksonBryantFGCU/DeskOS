@@ -1,18 +1,22 @@
 using DeskBox.Services;
-using Microsoft.UI.Composition;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Controls;
 using Color = Windows.UI.Color;
 
 namespace DeskBox.Views;
 
 /// <summary>
-/// A see-through acrylic for the DeskOS status bar: blur with only a light tint, so the
-/// wallpaper shows through instead of the flat grey of the default desktop acrylic.
-/// Falls back to a translucent solid tint where acrylic isn't available.
+/// The status bar's see-through glass: a lightly tinted acrylic, so the wallpaper shows
+/// through instead of a flat grey.
+///
+/// Window-level acrylic follows the window's activation, and the bar never takes focus, so
+/// it sat in its flat fallback colour (the old grey). Like the drag HUD, the window surface
+/// is made fully transparent and the acrylic lives on a <see cref="SystemBackdropElement"/>
+/// behind the bar's content, with a controller that is always "active". Where acrylic isn't
+/// available the window gets a translucent tint instead.
 /// </summary>
-internal sealed partial class DeskOSGlassBackdrop : SystemBackdrop
+internal sealed class DeskOSGlassBackdrop : IDisposable
 {
     public enum Look
     {
@@ -26,70 +30,128 @@ internal sealed partial class DeskOSGlassBackdrop : SystemBackdrop
         Solid,
     }
 
-    private readonly Look _look;
+    private readonly SolidTintSystemBackdrop _windowBackdrop;
+    private readonly ElementBackdropTargetBridge? _bridge;
     private DesktopAcrylicController? _controller;
-
-    public DeskOSGlassBackdrop(Look look)
-    {
-        _look = look;
-    }
+    private SystemBackdropConfiguration? _configuration;
+    private Look _look;
+    private bool _disposed;
 
     internal static (Color Tint, float TintOpacity, float Luminosity, Color Fallback) Recipe(Look look) => look switch
     {
-        Look.Clear => (Color.FromArgb(255, 8, 10, 14), 0.0f, 0.06f, Color.FromArgb(0x40, 8, 10, 14)),
-        Look.Solid => (Color.FromArgb(255, 14, 16, 22), 0.82f, 0.9f, Color.FromArgb(0xE6, 14, 16, 22)),
-        _ => (Color.FromArgb(255, 10, 12, 18), 0.18f, 0.22f, Color.FromArgb(0x73, 10, 12, 18)),
+        Look.Clear => (Color.FromArgb(255, 8, 10, 14), 0.05f, 0.10f, Color.FromArgb(0x47, 8, 10, 14)),
+        Look.Solid => (Color.FromArgb(255, 14, 16, 22), 0.85f, 0.92f, Color.FromArgb(0xE8, 14, 16, 22)),
+        _ => (Color.FromArgb(255, 10, 12, 18), 0.30f, 0.38f, Color.FromArgb(0x8C, 10, 12, 18)),
     };
 
-    protected override void OnTargetConnected(ICompositionSupportsSystemBackdrop connectedTarget, XamlRoot xamlRoot)
+    /// <summary>Puts the glass behind <paramref name="root"/>'s other children and makes the window see-through.</summary>
+    public DeskOSGlassBackdrop(Window window, Panel root, Look look)
     {
-        base.OnTargetConnected(connectedTarget, xamlRoot);
-        (Color tint, float tintOpacity, float luminosity, Color fallback) = Recipe(_look);
+        _look = look;
+        bool acrylic = WindowsCompatibilityService.SupportsDesktopAcrylic;
+        _windowBackdrop = new SolidTintSystemBackdrop(acrylic ? Color.FromArgb(0, 0, 0, 0) : Recipe(look).Fallback);
+        window.SystemBackdrop = _windowBackdrop;
+        if (!acrylic)
+        {
+            return;
+        }
+
+        var element = new SystemBackdropElement
+        {
+            IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+        };
+        _bridge = new ElementBackdropTargetBridge(onTargetChanged: Attach, onTargetDisconnecting: _ => DisposeController());
+        element.SystemBackdrop = _bridge;
+        root.Children.Insert(0, element);
+    }
+
+    public void SetLook(Look look)
+    {
+        _look = look;
+        if (_bridge is null)
+        {
+            _windowBackdrop.TintColor = Recipe(look).Fallback;
+            return;
+        }
+
+        Apply();
+    }
+
+    private void Attach()
+    {
+        if (_disposed || _bridge?.Target is not { } target)
+        {
+            return;
+        }
+
         try
         {
-            _controller = new DesktopAcrylicController
+            DisposeController();
+            // Always "active": the bar is WS_EX_TOOLWINDOW and never focused.
+            _configuration ??= new SystemBackdropConfiguration { IsInputActive = true, Theme = SystemBackdropTheme.Dark };
+            var controller = new DesktopAcrylicController();
+            controller.SetSystemBackdropConfiguration(_configuration);
+            if (!controller.AddSystemBackdropTarget(target))
             {
-                Kind = DesktopAcrylicKind.Thin,
-                TintColor = tint,
-                TintOpacity = tintOpacity,
-                LuminosityOpacity = luminosity,
-                FallbackColor = fallback,
-            };
-
-            // IsInputActive stays true: the bar never has focus, and an "inactive" acrylic
-            // falls back to its flat fallback colour, which is the grey look we're replacing.
-            _controller.SetSystemBackdropConfiguration(new SystemBackdropConfiguration
-            {
-                IsInputActive = true,
-                Theme = SystemBackdropTheme.Dark,
-            });
-            if (!_controller.AddSystemBackdropTarget(connectedTarget))
-            {
-                App.Log("[DeskOS.Bar] Glass backdrop target was refused");
+                controller.Dispose();
+                App.Log("[DeskOS.Bar] Glass target refused; using a translucent tint");
+                _windowBackdrop.TintColor = Recipe(_look).Fallback;
+                return;
             }
+
+            _controller = controller;
+            Apply();
+            App.Log($"[DeskOS.Bar] Glass attached ({_look})");
         }
         catch (Exception ex)
         {
-            App.Log($"[DeskOS.Bar] Glass backdrop unavailable: {ex.Message}");
-            _controller?.Dispose();
-            _controller = null;
+            App.Log($"[DeskOS.Bar] Glass unavailable, using a translucent tint: {ex.Message}");
+            DisposeController();
+            _windowBackdrop.TintColor = Recipe(_look).Fallback;
         }
     }
 
-    protected override void OnTargetDisconnected(ICompositionSupportsSystemBackdrop disconnectedTarget)
+    private void Apply()
     {
-        base.OnTargetDisconnected(disconnectedTarget);
-        if (_controller is not null)
+        if (_controller is not { } controller)
         {
-            _controller.RemoveSystemBackdropTarget(disconnectedTarget);
-            _controller.Dispose();
-            _controller = null;
+            return;
         }
+
+        (Color tint, float tintOpacity, float luminosity, Color fallback) = Recipe(_look);
+        controller.Kind = DesktopAcrylicKind.Thin;
+        controller.TintColor = tint;
+        controller.TintOpacity = tintOpacity;
+        controller.LuminosityOpacity = luminosity;
+        controller.FallbackColor = Color.FromArgb(255, fallback.R, fallback.G, fallback.B);
     }
 
-    /// <summary>Glass where acrylic works, otherwise a translucent tint.</summary>
-    public static SystemBackdrop Create(Look look) =>
-        DesktopAcrylicController.IsSupported()
-            ? new DeskOSGlassBackdrop(look)
-            : new SolidTintSystemBackdrop(Recipe(look).Fallback);
+    private void DisposeController()
+    {
+        if (_controller is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _controller.RemoveAllSystemBackdropTargets();
+            _controller.Dispose();
+        }
+        catch
+        {
+        }
+
+        _controller = null;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        DisposeController();
+        _bridge?.Dispose();
+        _windowBackdrop.Dispose();
+    }
 }
