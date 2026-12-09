@@ -75,7 +75,15 @@ public partial class App
         if (state.CardShownLocal is not { } card || DateOnly.FromDateTime(card) != today)
         {
             string three = string.Join(" · ", ranked.Take(3).Select(DeskOSLoops.ShortTitle));
-            DeskOSCommandRunner.Notify?.Invoke(DeskOSFormat(LocalizationService.T("DeskOS.Loops.Today"), three), true);
+            if (_deskOSBarPrefs.Island && _deskOSBar is not null)
+            {
+                QueueDeskOSIslandCard(DeskOSIsland.DailyCard(ranked, today));
+            }
+            else
+            {
+                DeskOSCommandRunner.Notify?.Invoke(DeskOSFormat(LocalizationService.T("DeskOS.Loops.Today"), three), true);
+            }
+
             state.CardShownLocal = now;
             WriteDeskOSLoopsState(state);
             Log($"[DeskOS.Loops] Daily card: {three}");
@@ -85,9 +93,16 @@ public partial class App
         if (state.StaleShownOn != today && now - card >= DeskOSLoopsStaleDelay &&
             DeskOSLoops.Stale(state.Loops, today).FirstOrDefault() is { } stale)
         {
-            DeskOSCommandRunner.Notify?.Invoke(
-                DeskOSFormat(LocalizationService.T("DeskOS.Loops.Stale"), DeskOSLoops.ShortTitle(stale), DeskOSLoops.DaysUntouched(stale, today)),
-                true);
+            if (_deskOSBarPrefs.Island && _deskOSBar is not null)
+            {
+                QueueDeskOSIslandCard(DeskOSIsland.StaleCard(stale, today));
+            }
+            else
+            {
+                DeskOSCommandRunner.Notify?.Invoke(
+                    DeskOSFormat(LocalizationService.T("DeskOS.Loops.Stale"), DeskOSLoops.ShortTitle(stale), DeskOSLoops.DaysUntouched(stale, today)),
+                    true);
+            }
             state.StaleShownOn = today;
             WriteDeskOSLoopsState(state);
             Log($"[DeskOS.Loops] Stale nudge: {stale.Id}");
@@ -116,26 +131,46 @@ public partial class App
 
         if (loop.ResumeNote.Length > 0)
         {
-            DeskOSCommandRunner.Notify?.Invoke(DeskOSFormat(LocalizationService.T("DeskOS.Loops.WhereYouStopped"), loop.ResumeNote), true);
+            if (_deskOSBarPrefs.Island && _deskOSBar is not null)
+            {
+                QueueDeskOSIslandCard(DeskOSIsland.MessageCard("↩", "Where you stopped", loop.ResumeNote, DeskOSIsland.Tone.Accent) with { Duration = TimeSpan.FromSeconds(10) });
+            }
+            else
+            {
+                DeskOSCommandRunner.Notify?.Invoke(DeskOSFormat(LocalizationService.T("DeskOS.Loops.WhereYouStopped"), loop.ResumeNote), true);
+            }
         }
     }
 
-    /// <summary>Runs "loop.ps1 &lt;command&gt; &lt;id&gt; [args]" in the loops repo, then re-reads the list.</summary>
+    /// <summary>Runs "loop.ps1 &lt;command&gt; &lt;id&gt;" in the loops repo (snooze adds a date a week out).</summary>
     private void RunDeskOSLoopCommand(string command, DeskOSLoops.Loop loop)
     {
-        string? path = _deskOSLoops.Path ?? DeskOSLoops.FilePath();
-        string? repo = Path.GetDirectoryName(path);
+        var args = new List<string> { command, loop.Id };
+        if (command == "snooze")
+        {
+            args.Add(DateOnly.FromDateTime(DateTime.Now).AddDays(7).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        string label = command switch
+        {
+            "done" => $"Done: {DeskOSLoops.ShortTitle(loop)}",
+            "snooze" => $"Snoozed a week: {DeskOSLoops.ShortTitle(loop)}",
+            "park" => $"Parked: {DeskOSLoops.ShortTitle(loop)}",
+            "drop" => $"Dropped: {DeskOSLoops.ShortTitle(loop)}",
+            _ => DeskOSLoops.ShortTitle(loop),
+        };
+        RunDeskOSLoopScript(args, label);
+    }
+
+    /// <summary>Runs deskos\loop.ps1 with these arguments, then re-reads the list and reports back.</summary>
+    private void RunDeskOSLoopScript(IReadOnlyList<string> loopArgs, string doneLabel)
+    {
+        string? repo = Path.GetDirectoryName(_deskOSLoops.Path ?? DeskOSLoops.FilePath());
         string script = repo is null ? string.Empty : Path.Combine(repo, "deskos", "loop.ps1");
         if (!File.Exists(script))
         {
             DeskOSCommandRunner.Notify?.Invoke(DeskOSFormat(LocalizationService.T("DeskOS.Cmd.Failed"), "deskos\\loop.ps1 not found"), false);
             return;
-        }
-
-        var args = new List<string> { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, command, loop.Id };
-        if (command == "snooze")
-        {
-            args.Add(DateOnly.FromDateTime(DateTime.Now).AddDays(7).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
         }
 
         _ = Task.Run(async () =>
@@ -150,7 +185,7 @@ public partial class App
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                 };
-                foreach (string a in args)
+                foreach (string a in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script }.Concat(loopArgs))
                 {
                     psi.ArgumentList.Add(a);
                 }
@@ -158,11 +193,19 @@ public partial class App
                 using Process process = Process.Start(psi)!;
                 string output = await process.StandardOutput.ReadToEndAsync();
                 await process.WaitForExitAsync();
-                string? summary = DeskOSCommandCatalog.SummarizeOutput(output);
-                DeskOSCommandRunner.Notify?.Invoke(
-                    string.IsNullOrWhiteSpace(summary) ? DeskOSLoops.ShortTitle(loop) : summary,
-                    process.ExitCode == 0);
                 _deskOSLoops.WriteUtc = default; // re-read on the next tick
+                bool ok = process.ExitCode == 0;
+                string? summary = DeskOSCommandCatalog.SummarizeOutput(output);
+                if (_deskOSBarPrefs.Island && _deskOSBar is not null)
+                {
+                    QueueDeskOSIslandCard(ok
+                        ? DeskOSIsland.MessageCard("✓", doneLabel, summary, DeskOSIsland.Tone.Success)
+                        : DeskOSIsland.MessageCard("✗", "Couldn't save the change", summary, DeskOSIsland.Tone.Danger));
+                }
+                else
+                {
+                    DeskOSCommandRunner.Notify?.Invoke(ok ? doneLabel : summary ?? doneLabel, ok);
+                }
             }
             catch (Exception ex)
             {

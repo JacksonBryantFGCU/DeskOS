@@ -42,6 +42,9 @@ public partial class App
         public DeskOSDevStatus.ClaudeState? LastClaudeState;
         public DeskOSLoops.Loop? NextLoop;
         public string? NextLoopDue;
+        public bool ServersSeen;
+        public DeskOSStatusBarWindow.SystemInfo? System;
+        public DeskOSIsland.Music? Music;
     }
 
     internal bool IsDeskOSStatusBarShown => _deskOSBar is not null;
@@ -93,17 +96,27 @@ public partial class App
                 ResumeDeskOSLoop,
                 RunDeskOSLoopCommand,
                 OpenDeskOSLoopsFolder,
+                () => _ = DeskOSMusicAsync(next: false),
+                () => _ = DeskOSMusicAsync(next: true),
+                SetDeskOSBarLook,
+                ToggleDeskOSIsland,
+                () => _deskOSBarPrefs.Island,
                 () =>
                 {
                     StopDeskOSStatusBar();
                     WriteDeskOSStatusBarEnabled(false);
                     DeskOSCommandRunner.Notify?.Invoke(LocalizationService.T("DeskOS.Bar.HiddenHint"), true);
                 });
-            _deskOSBar = new DeskOSStatusBarWindow(actions);
+            _deskOSBar = new DeskOSStatusBarWindow(actions, _deskOSBarPrefs.Look);
             _deskOSBar.Dock();
             _deskOSBar.Show(new DeskOSStatusBarWindow.Model(
                 new DeskOSDevStatus.Snapshot(null, null, null, [], null, null),
-                []));
+                [],
+                ReserveIslandSpace: _deskOSBarPrefs.Island));
+            if (_deskOSBarPrefs.Island)
+            {
+                ShowDeskOSIsland();
+            }
 
             _deskOSBarTimer = UiDispatcherQueue.CreateTimer();
             _deskOSBarTimer.Interval = DeskOSBarTick;
@@ -123,6 +136,8 @@ public partial class App
     {
         _deskOSBarTimer?.Stop();
         _deskOSBarTimer = null;
+        CloseDeskOSIsland();
+        StopDeskOSMusic();
         if (_deskOSBar is { } bar)
         {
             _deskOSBar = null;
@@ -148,6 +163,7 @@ public partial class App
         try
         {
             bar.Maintain();
+            _deskOSIsland?.Maintain();
         }
         catch (Exception ex)
         {
@@ -166,7 +182,12 @@ public partial class App
             try
             {
                 DeskOSStatusBarWindow.Model model = await RefreshDeskOSStatusAsync(title, tick);
-                UiDispatcherQueue.TryEnqueue(() => _deskOSBar?.Show(model));
+                List<DeskOSIsland.Card> cards = TakeDeskOSIslandCards();
+                UiDispatcherQueue.TryEnqueue(() =>
+                {
+                    _deskOSBar?.Show(model);
+                    UpdateDeskOSIsland(model, cards);
+                });
             }
             catch (Exception ex)
             {
@@ -196,6 +217,7 @@ public partial class App
         }
 
         NotifyDeskOSClaudeFinished(state, claude);
+        CheckDeskOSSessionEnd(claude);
 
         // Which project you're on.
         if (DeskOSDevStatus.ProjectFromTitle(foregroundTitle, projects) is { } fromTitle)
@@ -215,7 +237,10 @@ public partial class App
 
         if (tick % 2 == 1)
         {
-            state.Servers = DeskOSDevStatus.FilterDevServers(DeskOSPortScanner.ListListeners());
+            List<DeskOSDevStatus.DevServer> servers = DeskOSDevStatus.FilterDevServers(DeskOSPortScanner.ListListeners());
+            NoteDeskOSServerChanges(state.ServersSeen ? state.Servers : null, servers);
+            state.Servers = servers;
+            state.ServersSeen = true;
         }
 
         string? project = state.ProjectFolder;
@@ -232,9 +257,12 @@ public partial class App
             (!string.Equals(project, state.GitHubFolder, StringComparison.OrdinalIgnoreCase) ||
              DateTime.UtcNow - state.GitHubAtUtc > DeskOSGitHubInterval))
         {
+            bool sameRepo = string.Equals(project, state.GitHubFolder, StringComparison.OrdinalIgnoreCase);
+            DeskOSDevStatus.GitHubStatus? before = state.GitHub;
             state.GitHubFolder = project;
             state.GitHubAtUtc = DateTime.UtcNow;
             state.GitHub = state.Git is null ? null : await ReadDeskOSGitHubAsync(project);
+            NoteDeskOSCiChange(before, state.GitHub, sameRepo);
         }
 
         var spaces = (sources.Spaces ?? []).Select(s => (s.Name, s.Path)).ToList();
@@ -247,11 +275,20 @@ public partial class App
         }
 
         nextLoop = state.NextLoop;
+        if (tick % 2 == 0 || state.System is null)
+        {
+            state.System = ReadDeskOSSystemInfo();
+            state.Music = await ReadDeskOSMusicAsync();
+        }
+
         return new DeskOSStatusBarWindow.Model(
             new DeskOSDevStatus.Snapshot(state.ProjectName, state.ProjectFolder, state.Git, state.Servers, state.GitHub, claude),
             spaces,
             nextLoop,
-            state.NextLoopDue);
+            state.NextLoopDue,
+            state.Music,
+            state.System,
+            _deskOSBarPrefs.Island);
     }
 
     private static async Task<DeskOSDevStatus.GitStatus?> ReadDeskOSGitAsync(string folder)
@@ -362,9 +399,16 @@ public partial class App
             claude is not null &&
             DateTime.UtcNow - claude.LastActivityUtc < TimeSpan.FromMinutes(2))
         {
-            DeskOSCommandRunner.Notify?.Invoke(
-                DeskOSFormat(LocalizationService.T("DeskOS.Bar.ClaudeDone"), claude.Project ?? "Claude Code"),
-                true);
+            if (_deskOSBarPrefs.Island)
+            {
+                QueueDeskOSIslandCard(DeskOSIsland.ClaudeFinishedCard(claude));
+            }
+            else
+            {
+                DeskOSCommandRunner.Notify?.Invoke(
+                    DeskOSFormat(LocalizationService.T("DeskOS.Bar.ClaudeDone"), claude.Project ?? "Claude Code"),
+                    true);
+            }
         }
     }
 
@@ -398,28 +442,86 @@ public partial class App
     private static string DeskOSStatusBarStatePath() =>
         Path.Combine(DeskBoxDataPathService.Current.DataDirectory, DeskOSStatusBarStateFile);
 
-    private static bool ReadDeskOSStatusBarEnabled()
+    /// <summary>The bar's saved choices: shown or hidden, its look, and the camera island.</summary>
+    private sealed class DeskOSBarPrefs
     {
+        public bool Enabled = true;
+        public DeskOSGlassBackdrop.Look Look = DeskOSGlassBackdrop.Look.Glass;
+        public bool Island = true;
+    }
+
+    private DeskOSBarPrefs? _deskOSBarPrefsCache;
+
+    // Read on first use: the data folder isn't known yet when App is constructed.
+    private DeskOSBarPrefs _deskOSBarPrefs => _deskOSBarPrefsCache ??= ReadDeskOSBarPrefs();
+
+    private static DeskOSBarPrefs ReadDeskOSBarPrefs()
+    {
+        var prefs = new DeskOSBarPrefs();
         try
         {
             string path = DeskOSStatusBarStatePath();
-            return !File.Exists(path) || !File.ReadAllText(path).Contains("enabled=false", StringComparison.OrdinalIgnoreCase);
+            if (!File.Exists(path))
+            {
+                return prefs;
+            }
+
+            foreach (string line in File.ReadAllLines(path))
+            {
+                string[] parts = line.Split('=', 2, StringSplitOptions.TrimEntries);
+                if (parts.Length != 2)
+                {
+                    continue;
+                }
+
+                switch (parts[0].ToLowerInvariant())
+                {
+                    case "enabled":
+                        prefs.Enabled = !string.Equals(parts[1], "false", StringComparison.OrdinalIgnoreCase);
+                        break;
+                    case "look" when Enum.TryParse(parts[1], ignoreCase: true, out DeskOSGlassBackdrop.Look look):
+                        prefs.Look = look;
+                        break;
+                    case "island":
+                        prefs.Island = !string.Equals(parts[1], "false", StringComparison.OrdinalIgnoreCase);
+                        break;
+                }
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return true;
         }
+
+        return prefs;
     }
 
-    private static void WriteDeskOSStatusBarEnabled(bool enabled)
+    private void WriteDeskOSBarPrefs()
     {
         try
         {
-            File.WriteAllText(DeskOSStatusBarStatePath(), enabled ? "enabled=true\n" : "enabled=false\n");
+            DeskOSBarPrefs p = _deskOSBarPrefs;
+            File.WriteAllText(
+                DeskOSStatusBarStatePath(),
+                $"enabled={(p.Enabled ? "true" : "false")}\nlook={p.Look.ToString().ToLowerInvariant()}\nisland={(p.Island ? "true" : "false")}\n");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log($"[DeskOS.Bar] Could not save state: {ex.Message}");
         }
+    }
+
+    private bool ReadDeskOSStatusBarEnabled() => _deskOSBarPrefs.Enabled;
+
+    private void WriteDeskOSStatusBarEnabled(bool enabled)
+    {
+        _deskOSBarPrefs.Enabled = enabled;
+        WriteDeskOSBarPrefs();
+    }
+
+    private void SetDeskOSBarLook(DeskOSGlassBackdrop.Look look)
+    {
+        _deskOSBarPrefs.Look = look;
+        WriteDeskOSBarPrefs();
+        _deskOSBar?.ApplyLook(look);
     }
 }

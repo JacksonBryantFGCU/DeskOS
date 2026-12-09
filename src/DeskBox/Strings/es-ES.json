@@ -5517,5 +5517,16 @@
   "DeskOS.Loops.Done": "Mark done",
   "DeskOS.Loops.Snooze": "Snooze a week",
   "DeskOS.Loops.Park": "Park until later",
-  "DeskOS.Loops.OpenList": "Open the loops repo"
+  "DeskOS.Loops.OpenList": "Open the loops repo",
+  "DeskOS.Bar.Look": "Bar look",
+  "DeskOS.Bar.LookGlass": "Glass",
+  "DeskOS.Bar.LookClear": "Clear",
+  "DeskOS.Bar.LookSolid": "Solid",
+  "DeskOS.Bar.ShowIsland": "Camera island",
+  "DeskOS.Bar.PullRequests": "Pull requests ({0} open)",
+  "DeskOS.Bar.LastRun": "Last CI run: {0} {1}",
+  "DeskOS.Bar.Play": "Play",
+  "DeskOS.Bar.Pause": "Pause",
+  "DeskOS.Bar.NextTrack": "Next track",
+  "DeskOS.Bar.MemoryTip": "{0}% of memory in use"
 }

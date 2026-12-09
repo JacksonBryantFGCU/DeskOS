@@ -12,10 +12,11 @@ using WinRT.Interop;
 namespace DeskBox.Views;
 
 /// <summary>
-/// The DeskOS status bar: a thin strip across the top of the main screen that Windows keeps
-/// clear (maximized windows sit below it). Left: the project you're on and its git branch.
-/// Middle: dev servers listening on local ports. Right: GitHub pull requests and CI, and
-/// what Claude Code is doing. Every item opens a small menu of actions.
+/// The DeskOS status bar: a thin, see-through strip across the top of the main screen that
+/// Windows keeps clear (maximized windows sit below it). Left: the project you're on, its git
+/// branch and its dev servers. Middle: room for the camera island (or the next open loop when
+/// the island is off). Right: what's playing, what Claude Code is doing, memory and battery,
+/// and the time. Every item opens a small menu of actions; right-click the bar for its look.
 /// </summary>
 internal sealed partial class DeskOSStatusBarWindow : Window
 {
@@ -45,16 +46,30 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         Action<DeskOSLoops.Loop> ResumeLoop,
         Action<string, DeskOSLoops.Loop> LoopCommand,
         Action OpenLoops,
+        Action MusicPlayPause,
+        Action MusicNext,
+        Action<DeskOSGlassBackdrop.Look> SetLook,
+        Action ToggleIsland,
+        Func<bool> IslandEnabled,
         Action Hide);
+
+    /// <summary>Memory in use and battery, read by the app every few seconds.</summary>
+    internal sealed record SystemInfo(int MemoryPercent, int? BatteryPercent, bool Charging);
 
     /// <summary>Everything the bar shows.</summary>
     internal sealed record Model(
         DeskOSDevStatus.Snapshot Status,
         IReadOnlyList<(string Name, string Path)> Spaces,
         DeskOSLoops.Loop? NextLoop = null,
-        string? NextLoopDue = null);
+        string? NextLoopDue = null,
+        DeskOSIsland.Music? Music = null,
+        SystemInfo? System = null,
+        bool ReserveIslandSpace = false);
 
-    public DeskOSStatusBarWindow(Actions actions)
+    /// <summary>Width kept free in the middle of the bar for the island's idle pill.</summary>
+    public const double IslandGapDip = 300;
+
+    public DeskOSStatusBarWindow(Actions actions, DeskOSGlassBackdrop.Look look)
     {
         _actions = actions;
         Title = "DeskOS Status Bar";
@@ -64,14 +79,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         StripChrome();
         int square = 1; // DWMWCP_DONOTROUND
         Win32Helper.TrySetDwmWindowAttribute(WindowHandle, Win32Helper.DWMWA_WINDOW_CORNER_PREFERENCE, ref square);
-        try
-        {
-            SystemBackdrop = new DesktopAcrylicBackdrop();
-        }
-        catch (Exception ex)
-        {
-            App.Log($"[DeskOS.Bar] Acrylic unavailable: {ex.Message}");
-        }
+        ApplyLook(look);
 
         _left = Row();
         _middle = Row();
@@ -79,7 +87,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         _right = Row();
         _right.HorizontalAlignment = HorizontalAlignment.Right;
 
-        _root = new Grid { Padding = new Thickness(8, 0, 8, 0), RequestedTheme = ElementTheme.Dark };
+        _root = new Grid { Padding = new Thickness(6, 0, 6, 0), RequestedTheme = ElementTheme.Dark };
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -89,14 +97,42 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         Grid.SetColumn(_right, 2);
         _root.Children.Add(_right);
 
-        var hide = new MenuFlyout();
-        hide.Items.Add(Item(T("DeskOS.Bar.Hide", "Hide the status bar"), "\uE711", () => _actions.Hide()));
-        _root.ContextFlyout = hide;
+        var barMenu = new MenuFlyout();
+        barMenu.Opening += (_, _) => BuildBarMenu(barMenu);
+        _root.ContextFlyout = barMenu;
         Content = _root;
         Win32Helper.SetWindowTheme(WindowHandle, true);
     }
 
     internal IntPtr WindowHandle { get; }
+
+    /// <summary>Glass (default), Clear or Solid.</summary>
+    public void ApplyLook(DeskOSGlassBackdrop.Look look)
+    {
+        try
+        {
+            SystemBackdrop = DeskOSGlassBackdrop.Create(look);
+        }
+        catch (Exception ex)
+        {
+            App.Log($"[DeskOS.Bar] Backdrop unavailable: {ex.Message}");
+        }
+    }
+
+    private void BuildBarMenu(MenuFlyout menu)
+    {
+        menu.Items.Clear();
+        var looks = new MenuFlyoutSubItem { Text = T("DeskOS.Bar.Look", "Bar look"), Icon = new FontIcon { Glyph = "\uE790" } };
+        looks.Items.Add(Item(T("DeskOS.Bar.LookGlass", "Glass"), "\uE91F", () => _actions.SetLook(DeskOSGlassBackdrop.Look.Glass)));
+        looks.Items.Add(Item(T("DeskOS.Bar.LookClear", "Clear"), "\uE91F", () => _actions.SetLook(DeskOSGlassBackdrop.Look.Clear)));
+        looks.Items.Add(Item(T("DeskOS.Bar.LookSolid", "Solid"), "\uE91F", () => _actions.SetLook(DeskOSGlassBackdrop.Look.Solid)));
+        menu.Items.Add(looks);
+        var island = new ToggleMenuFlyoutItem { Text = T("DeskOS.Bar.ShowIsland", "Camera island"), IsChecked = _actions.IslandEnabled() };
+        island.Click += (_, _) => _actions.ToggleIsland();
+        menu.Items.Add(island);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Item(T("DeskOS.Bar.Hide", "Hide the status bar"), "\uE711", () => _actions.Hide()));
+    }
 
     /// <summary>No title bar, border or resize frame, and no taskbar or Alt+Tab entry.</summary>
     private void StripChrome()
@@ -176,7 +212,13 @@ internal sealed partial class DeskOSStatusBarWindow : Window
     public void Show(Model model)
     {
         DeskOSDevStatus.Snapshot s = model.Status;
+        ShowLeft(model, s);
+        ShowMiddle(model, s);
+        ShowRight(model, s);
+    }
 
+    private void ShowLeft(Model model, DeskOSDevStatus.Snapshot s)
+    {
         _left.Children.Clear();
         var projectMenu = new MenuFlyout();
         if (s.ProjectFolder is { } folder)
@@ -190,7 +232,19 @@ internal sealed partial class DeskOSStatusBarWindow : Window
 
             if (s.GitHub is { } gh)
             {
+                projectMenu.Items.Add(new MenuFlyoutSeparator());
                 projectMenu.Items.Add(Item(T("DeskOS.Bar.OpenGitHub", "Open on GitHub"), "\uE774", () => _actions.OpenUrl($"https://github.com/{gh.Repo}")));
+                string prs = string.Format(System.Globalization.CultureInfo.CurrentCulture, T("DeskOS.Bar.PullRequests", "Pull requests ({0} open)"), gh.OpenPullRequests);
+                projectMenu.Items.Add(Item(prs, "\uE8F1", () => _actions.OpenUrl($"https://github.com/{gh.Repo}/pulls")));
+                if (gh.LatestRun is { } run)
+                {
+                    string ci = string.Format(
+                        System.Globalization.CultureInfo.CurrentCulture,
+                        T("DeskOS.Bar.LastRun", "Last CI run: {0} {1}"),
+                        DeskOSDevStatus.CiSymbol(run),
+                        run.Conclusion ?? run.Status);
+                    projectMenu.Items.Add(Item(ci, "\uE9D5", () => _actions.OpenUrl(run.Url ?? $"https://github.com/{gh.Repo}/actions")));
+                }
             }
         }
 
@@ -219,7 +273,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
 
         if (s.Git is { } git)
         {
-            string text = "⎇ " + git.Branch;
+            string text = git.Branch;
             if (git.Changed > 0)
             {
                 text += $"  ●{git.Changed}";
@@ -241,10 +295,31 @@ internal sealed partial class DeskOSStatusBarWindow : Window
                 git.Changed,
                 git.Ahead,
                 git.Behind);
-            _left.Children.Add(Segment(null, text, null, tooltip: tip));
+            _left.Children.Add(Segment("\uE8D4", text, null, dim: git.Changed == 0 && git.Ahead == 0 && git.Behind == 0, tooltip: tip));
         }
 
+        // Dev servers sit with the project they belong to.
+        foreach (DeskOSDevStatus.DevServer server in s.Servers.Take(model.ReserveIslandSpace ? 3 : 0))
+        {
+            _left.Children.Add(ServerSegment(server));
+        }
+
+        if (model.ReserveIslandSpace && s.Servers.Count > 3)
+        {
+            _left.Children.Add(Segment(null, $"+{s.Servers.Count - 3}", null, dim: true));
+        }
+    }
+
+    private void ShowMiddle(Model model, DeskOSDevStatus.Snapshot s)
+    {
         _middle.Children.Clear();
+        if (model.ReserveIslandSpace)
+        {
+            // The island window sits here, under the camera.
+            _middle.Children.Add(new Border { Width = IslandGapDip, Height = 1 });
+            return;
+        }
+
         if (s.Servers.Count == 0 && model.NextLoop is { } loop)
         {
             _middle.Children.Add(LoopSegment(loop, model.NextLoopDue));
@@ -257,14 +332,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         {
             foreach (DeskOSDevStatus.DevServer server in s.Servers.Take(6))
             {
-                var menu = new MenuFlyout();
-                string url = $"http://localhost:{server.Port}";
-                menu.Items.Add(Item(T("DeskOS.Bar.OpenBrowser", "Open in browser") + $"  ({url})", "\uE774", () => _actions.OpenUrl(url)));
-                menu.Items.Add(Item(
-                    string.Format(System.Globalization.CultureInfo.CurrentCulture, T("DeskOS.Bar.Stop", "Stop {0} (process {1})"), server.Process, server.ProcessId),
-                    "\uE71A",
-                    () => _actions.StopServer(server)));
-                _middle.Children.Add(Segment(null, $"● {server.Port} {server.Process}", menu, accent: true));
+                _middle.Children.Add(ServerSegment(server));
             }
 
             if (s.Servers.Count > 6)
@@ -272,35 +340,25 @@ internal sealed partial class DeskOSStatusBarWindow : Window
                 _middle.Children.Add(Segment(null, $"+{s.Servers.Count - 6}", null, dim: true));
             }
         }
+    }
 
+    private void ShowRight(Model model, DeskOSDevStatus.Snapshot s)
+    {
         _right.Children.Clear();
-        if (s.GitHub is { } github)
+        if (model.Music is { Title.Length: > 0 } music)
         {
-            var prMenu = new MenuFlyout();
-            prMenu.Items.Add(Item(T("DeskOS.Bar.OpenPulls", "Open pull requests"), "\uE774", () => _actions.OpenUrl($"https://github.com/{github.Repo}/pulls")));
-            prMenu.Items.Add(Item(T("DeskOS.Bar.OpenActions", "Open Actions"), "\uE774", () => _actions.OpenUrl(github.LatestRun?.Url ?? $"https://github.com/{github.Repo}/actions")));
-            string ci = github.LatestRun is null ? string.Empty : $"   CI {DeskOSDevStatus.CiSymbol(github.LatestRun)}";
-            string tip = github.LatestRun is { } run
-                ? $"{run.Workflow}: {run.Conclusion ?? run.Status}"
-                : github.Repo;
-            _right.Children.Add(Segment("\uE8F1", $"PR {github.OpenPullRequests}{ci}", prMenu, tooltip: tip));
+            var musicMenu = new MenuFlyout();
+            musicMenu.Items.Add(Item(music.Playing ? T("DeskOS.Bar.Pause", "Pause") : T("DeskOS.Bar.Play", "Play"), music.Playing ? "\uE769" : "\uE768", () => _actions.MusicPlayPause()));
+            musicMenu.Items.Add(Item(T("DeskOS.Bar.NextTrack", "Next track"), "\uE893", () => _actions.MusicNext()));
+            string song = music.Artist.Length > 0 ? $"{music.Title} · {music.Artist}" : music.Title;
+            _right.Children.Add(Segment(music.Playing ? "\uE8D6" : "\uE769", DeskOSIsland.Short(song, 30), musicMenu, dim: !music.Playing, tooltip: song));
         }
 
         if (s.Claude is { } claude)
         {
             bool working = claude.State == DeskOSDevStatus.ClaudeState.Working;
             string state = working ? T("DeskOS.Bar.ClaudeWorking", "working") : T("DeskOS.Bar.ClaudeReady", "your turn");
-            string text = $"✳ Claude · {state}";
-            if (claude.Project is { } project)
-            {
-                text += $" · {project}";
-            }
-
-            if (claude.ContextTokens > 0)
-            {
-                text += $" · {DeskOSDevStatus.FormatTokens(claude.ContextTokens)}";
-            }
-
+            string text = claude.Project is { } project ? $"{project} · {state}" : $"Claude · {state}";
             MenuFlyout? claudeMenu = null;
             if (claude.Folder is { } claudeFolder && Directory.Exists(claudeFolder))
             {
@@ -310,8 +368,36 @@ internal sealed partial class DeskOSStatusBarWindow : Window
             }
 
             string tip = string.Join(" · ", new[] { claude.Model, claude.ContextTokens > 0 ? $"{claude.ContextTokens:N0} tokens of context" : null }.Where(p => p is not null));
-            _right.Children.Add(Segment(null, text, claudeMenu, accent: working, success: !working, tooltip: tip.Length > 0 ? tip : null));
+            _right.Children.Add(Segment(null, "✳ " + text, claudeMenu, accent: working, success: !working, tooltip: tip.Length > 0 ? tip : null));
         }
+
+        if (model.System is { } sys)
+        {
+            string text = $"{sys.MemoryPercent}% RAM";
+            string tip = string.Format(System.Globalization.CultureInfo.CurrentCulture, T("DeskOS.Bar.MemoryTip", "{0}% of memory in use"), sys.MemoryPercent);
+            if (sys.BatteryPercent is { } battery)
+            {
+                text += $"   {(sys.Charging ? "⚡" : string.Empty)}{battery}%";
+                tip += sys.Charging ? $" · battery {battery}%, charging" : $" · battery {battery}%";
+            }
+
+            _right.Children.Add(Segment(sys.MemoryPercent >= 85 ? "\uE7BA" : "\uE950", text, null, dim: sys.MemoryPercent < 85 && (sys.BatteryPercent ?? 100) > 20, tooltip: tip));
+        }
+
+        DateTime now = DateTime.Now;
+        _right.Children.Add(Segment(null, now.ToString("ddd MMM d   h:mm tt", System.Globalization.CultureInfo.CurrentCulture), null, bold: true));
+    }
+
+    private FrameworkElement ServerSegment(DeskOSDevStatus.DevServer server)
+    {
+        var menu = new MenuFlyout();
+        string url = $"http://localhost:{server.Port}";
+        menu.Items.Add(Item(T("DeskOS.Bar.OpenBrowser", "Open in browser") + $"  ({url})", "\uE774", () => _actions.OpenUrl(url)));
+        menu.Items.Add(Item(
+            string.Format(System.Globalization.CultureInfo.CurrentCulture, T("DeskOS.Bar.Stop", "Stop {0} (process {1})"), server.Process, server.ProcessId),
+            "\uE71A",
+            () => _actions.StopServer(server)));
+        return Segment(null, $"● :{server.Port} {server.Process}", menu, accent: true);
     }
 
     /// <summary>"Next: Portfolio · Review PR #10…" with Resume, Done, Snooze and the list in its menu.</summary>
@@ -361,15 +447,16 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         if (glyph is not null)
         {
-            content.Children.Add(new FontIcon { Glyph = glyph, FontSize = 12, Opacity = 0.85 });
+            content.Children.Add(new FontIcon { Glyph = glyph, FontSize = 12, Opacity = dim ? 0.6 : 0.9 });
         }
 
         var label = new TextBlock
         {
             Text = text,
-            FontSize = 12,
+            FontSize = 12.5,
+            FontFamily = new FontFamily("Segoe UI Variable Text"),
             VerticalAlignment = VerticalAlignment.Center,
-            Opacity = dim ? 0.55 : 0.95,
+            Opacity = dim ? 0.62 : 0.96,
             FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
         };
         if (accent)
@@ -393,6 +480,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
             {
                 Content = content,
                 Padding = new Thickness(8, 2, 8, 2),
+                CornerRadius = new CornerRadius(7),
                 MinHeight = 24,
                 Background = new SolidColorBrush(Colors.Transparent),
                 BorderThickness = new Thickness(0),
