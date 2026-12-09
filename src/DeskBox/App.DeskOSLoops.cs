@@ -158,7 +158,7 @@ public partial class App
                 using Process process = Process.Start(psi)!;
                 string output = await process.StandardOutput.ReadToEndAsync();
                 await process.WaitForExitAsync();
-                string summary = DeskOSCommandCatalog.SummarizeOutput(output);
+                string? summary = DeskOSCommandCatalog.SummarizeOutput(output);
                 DeskOSCommandRunner.Notify?.Invoke(
                     string.IsNullOrWhiteSpace(summary) ? DeskOSLoops.ShortTitle(loop) : summary,
                     process.ExitCode == 0);
