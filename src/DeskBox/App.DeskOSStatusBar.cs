@@ -40,6 +40,8 @@ public partial class App
         public DateTime ClaudeFileWriteUtc;
         public List<string> ClaudeTail = [];
         public DeskOSDevStatus.ClaudeState? LastClaudeState;
+        public DeskOSLoops.Loop? NextLoop;
+        public string? NextLoopDue;
     }
 
     internal bool IsDeskOSStatusBarShown => _deskOSBar is not null;
@@ -88,6 +90,9 @@ public partial class App
                 OpenDeskOSUrl,
                 StopDeskOSDevServer,
                 path => _ = OpenDeskOSSpaceAsync(path),
+                ResumeDeskOSLoop,
+                RunDeskOSLoopCommand,
+                OpenDeskOSLoopsFolder,
                 () =>
                 {
                     StopDeskOSStatusBar();
@@ -233,9 +238,20 @@ public partial class App
         }
 
         var spaces = (sources.Spaces ?? []).Select(s => (s.Name, s.Path)).ToList();
+        DeskOSLoops.Loop? nextLoop = null;
+        if (tick % 5 == 1 || _deskOSLoops.Path is null || _deskOSLoops.WriteUtc == default)
+        {
+            DateOnly today = DateOnly.FromDateTime(DateTime.Now);
+            state.NextLoop = RefreshDeskOSLoops(today).FirstOrDefault();
+            state.NextLoopDue = state.NextLoop is null ? null : DeskOSLoops.DueText(state.NextLoop, today);
+        }
+
+        nextLoop = state.NextLoop;
         return new DeskOSStatusBarWindow.Model(
             new DeskOSDevStatus.Snapshot(state.ProjectName, state.ProjectFolder, state.Git, state.Servers, state.GitHub, claude),
-            spaces);
+            spaces,
+            nextLoop,
+            state.NextLoopDue);
     }
 
     private static async Task<DeskOSDevStatus.GitStatus?> ReadDeskOSGitAsync(string folder)

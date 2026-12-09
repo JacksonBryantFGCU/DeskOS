@@ -42,12 +42,17 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         Action<string> OpenUrl,
         Action<DeskOSDevStatus.DevServer> StopServer,
         Action<string> OpenSpace,
+        Action<DeskOSLoops.Loop> ResumeLoop,
+        Action<string, DeskOSLoops.Loop> LoopCommand,
+        Action OpenLoops,
         Action Hide);
 
     /// <summary>Everything the bar shows.</summary>
     internal sealed record Model(
         DeskOSDevStatus.Snapshot Status,
-        IReadOnlyList<(string Name, string Path)> Spaces);
+        IReadOnlyList<(string Name, string Path)> Spaces,
+        DeskOSLoops.Loop? NextLoop = null,
+        string? NextLoopDue = null);
 
     public DeskOSStatusBarWindow(Actions actions)
     {
@@ -240,7 +245,11 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         }
 
         _middle.Children.Clear();
-        if (s.Servers.Count == 0)
+        if (s.Servers.Count == 0 && model.NextLoop is { } loop)
+        {
+            _middle.Children.Add(LoopSegment(loop, model.NextLoopDue));
+        }
+        else if (s.Servers.Count == 0)
         {
             _middle.Children.Add(Segment(null, T("DeskOS.Bar.NoServers", "No dev servers running"), null, dim: true));
         }
@@ -303,6 +312,33 @@ internal sealed partial class DeskOSStatusBarWindow : Window
             string tip = string.Join(" · ", new[] { claude.Model, claude.ContextTokens > 0 ? $"{claude.ContextTokens:N0} tokens of context" : null }.Where(p => p is not null));
             _right.Children.Add(Segment(null, text, claudeMenu, accent: working, success: !working, tooltip: tip.Length > 0 ? tip : null));
         }
+    }
+
+    /// <summary>"Next: Portfolio · Review PR #10…" with Resume, Done, Snooze and the list in its menu.</summary>
+    private FrameworkElement LoopSegment(DeskOSLoops.Loop loop, string? due)
+    {
+        var menu = new MenuFlyout();
+        menu.Items.Add(new MenuFlyoutItem
+        {
+            Text = string.Format(System.Globalization.CultureInfo.CurrentCulture, T("DeskOS.Loops.NextStep", "Next step: {0}"), loop.NextStep),
+            IsEnabled = false,
+        });
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Item(T("DeskOS.Loops.Resume", "Resume: open its folder, chats and docs"), "\uE768", () => _actions.ResumeLoop(loop)));
+        menu.Items.Add(Item(T("DeskOS.Loops.Done", "Mark done"), "\uE73E", () => _actions.LoopCommand("done", loop)));
+        menu.Items.Add(Item(T("DeskOS.Loops.Snooze", "Snooze a week"), "\uE708", () => _actions.LoopCommand("snooze", loop)));
+        menu.Items.Add(Item(T("DeskOS.Loops.Park", "Park until later"), "\uE7B8", () => _actions.LoopCommand("park", loop)));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Item(T("DeskOS.Loops.OpenList", "Open the loops repo"), "\uE8FD", () => _actions.OpenLoops()));
+
+        string step = loop.NextStep.Length > 60 ? loop.NextStep[..59] + "…" : loop.NextStep;
+        string text = string.Format(System.Globalization.CultureInfo.CurrentCulture, T("DeskOS.Loops.Next", "Next: {0}"), DeskOSLoops.ShortTitle(loop)) + " · " + step;
+        if (!string.IsNullOrEmpty(due))
+        {
+            text += " · " + due;
+        }
+
+        return Segment("\uE7C1", text, menu, accent: due is not null, tooltip: loop.Title + "\n" + loop.NextStep);
     }
 
     private static StackPanel Row() => new()

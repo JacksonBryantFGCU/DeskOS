@@ -5507,5 +5507,15 @@
   "DeskOS.Bar.OpenActions": "Open Actions",
   "DeskOS.Bar.ClaudeWorking": "working",
   "DeskOS.Bar.ClaudeReady": "your turn",
-  "DeskOS.Bar.ClaudeDone": "Claude finished in {0}"
+  "DeskOS.Bar.ClaudeDone": "Claude finished in {0}",
+  "DeskOS.Loops.Next": "Next: {0}",
+  "DeskOS.Loops.NextStep": "Next step: {0}",
+  "DeskOS.Loops.Today": "Today: {0}",
+  "DeskOS.Loops.Stale": "{0} has been untouched for {1} days. Do it, snooze, park or drop?",
+  "DeskOS.Loops.WhereYouStopped": "Where you stopped: {0}",
+  "DeskOS.Loops.Resume": "Resume: open its folder, chats and docs",
+  "DeskOS.Loops.Done": "Mark done",
+  "DeskOS.Loops.Snooze": "Snooze a week",
+  "DeskOS.Loops.Park": "Park until later",
+  "DeskOS.Loops.OpenList": "Open the loops repo"
 }
