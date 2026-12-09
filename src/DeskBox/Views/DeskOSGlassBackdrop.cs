@@ -46,12 +46,12 @@ internal sealed class DeskOSGlassBackdrop : IDisposable
     };
 
     /// <summary>Puts the glass behind <paramref name="root"/>'s other children and makes the window see-through.</summary>
-    public DeskOSGlassBackdrop(Window window, IntPtr hwnd, Panel root, Look look, bool withAcrylic = true)
+    public DeskOSGlassBackdrop(Window window, IntPtr hwnd, Panel root, Look look)
     {
         _look = look;
         _hwnd = hwnd;
-        bool acrylic = withAcrylic && WindowsCompatibilityService.SupportsDesktopAcrylic;
-        _windowBackdrop = new SolidTintSystemBackdrop(acrylic || !withAcrylic ? Color.FromArgb(0, 0, 0, 0) : Recipe(look).Fallback);
+        bool acrylic = WindowsCompatibilityService.SupportsDesktopAcrylic;
+        _windowBackdrop = new SolidTintSystemBackdrop(acrylic ? Color.FromArgb(0, 0, 0, 0) : Recipe(look).Fallback);
         window.SystemBackdrop = _windowBackdrop;
         EnsureTransparentHost();
         if (!acrylic)

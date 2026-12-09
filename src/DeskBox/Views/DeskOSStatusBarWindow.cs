@@ -102,12 +102,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         barMenu.Opening += (_, _) => BuildBarMenu(barMenu);
         var outer = new Grid { RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Colors.Transparent), Children = { _root } };
         outer.ContextFlyout = barMenu;
-        if (Experiment is "tint")
-        {
-            outer.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x8C, 10, 12, 18));
-        }
-
-        _glass = new DeskOSGlassBackdrop(this, WindowHandle, outer, look, withAcrylic: Experiment is not ("tint" or "noglass"));
+        _glass = new DeskOSGlassBackdrop(this, WindowHandle, outer, look);
         _outer = outer;
         Content = _outer;
         Closed += (_, _) => _glass.Dispose();
@@ -115,9 +110,6 @@ internal sealed partial class DeskOSStatusBarWindow : Window
     }
 
     internal IntPtr WindowHandle { get; }
-
-    // TEMPORARY: lets one build try transparency variants (removed before merge).
-    internal static readonly string? Experiment = Environment.GetEnvironmentVariable("DESKOS_BAR_EXPERIMENT");
 
     /// <summary>Glass (default), Clear or Solid.</summary>
     public void ApplyLook(DeskOSGlassBackdrop.Look look) => _glass.SetLook(look);
@@ -143,12 +135,6 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         // The borderless overlapped presenter (as the island and drag HUD use) keeps the
         // per-pixel-alpha surface the glass needs; topmost is handled by KeepOnTop.
         WindowShellState.TryApplyBorderlessOverlappedPresenter(_appWindow);
-        if (Experiment is "noactivate")
-        {
-            DesktopToastHudInterop.ApplyNoActivateHudWindowStyles(WindowHandle);
-            return;
-        }
-
         int exStyle = Win32Helper.GetWindowLong(WindowHandle, Win32Helper.GWL_EXSTYLE);
         exStyle |= Win32Helper.WS_EX_TOOLWINDOW;
         Win32Helper.SetWindowLongPtr(WindowHandle, Win32Helper.GWL_EXSTYLE, new IntPtr(exStyle));
@@ -180,9 +166,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
             }
         }
 
-        DeskOSAppBar.Bounds bounds = Experiment is "noappbar"
-            ? new DeskOSAppBar.Bounds(_monitor.X, _monitor.Y, _monitor.Width, _heightPx)
-            : DeskOSAppBar.Dock(WindowHandle, _monitor, _heightPx, ref _registered);
+        DeskOSAppBar.Bounds bounds = DeskOSAppBar.Dock(WindowHandle, _monitor, _heightPx, ref _registered);
         _appWindow.MoveAndResize(new Windows.Graphics.RectInt32(bounds.X, bounds.Y, bounds.Width, bounds.Height));
         _appWindow.Show(false);
         StripChrome();
