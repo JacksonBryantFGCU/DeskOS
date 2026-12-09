@@ -132,7 +132,9 @@ internal sealed partial class DeskOSStatusBarWindow : Window
     /// <summary>No title bar, border or resize frame, and no taskbar or Alt+Tab entry.</summary>
     private void StripChrome()
     {
-        WindowShellState.TryApplyFloatingPopupPresenter(_appWindow);
+        // The borderless overlapped presenter (as the island and drag HUD use) keeps the
+        // per-pixel-alpha surface the glass needs; topmost is handled by KeepOnTop.
+        WindowShellState.TryApplyBorderlessOverlappedPresenter(_appWindow);
         int exStyle = Win32Helper.GetWindowLong(WindowHandle, Win32Helper.GWL_EXSTYLE);
         exStyle |= Win32Helper.WS_EX_TOOLWINDOW;
         Win32Helper.SetWindowLongPtr(WindowHandle, Win32Helper.GWL_EXSTYLE, new IntPtr(exStyle));
