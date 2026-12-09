@@ -230,8 +230,19 @@ internal sealed partial class DeskOSIslandWindow : Window
             ResizeWindow(IdleWidthDip, IdleHeightDip);
         }
 
-        _ = Win32Helper.ShowWindow(WindowHandle, DesktopToastHudInterop.SwShowNoActivate);
+        ShowUncloaked();
         DeskOSAppBar.KeepOnTop(WindowHandle);
+    }
+
+    /// <summary>
+    /// Shows without taking focus. WinUI creates windows cloaked and only uncloaks them on a
+    /// normal activation, which a no-activate window never gets, so uncloak explicitly.
+    /// </summary>
+    private void ShowUncloaked()
+    {
+        _appWindow.Show(false);
+        _ = Win32Helper.ShowWindow(WindowHandle, DesktopToastHudInterop.SwShowNoActivate);
+        DesktopToastHudInterop.SetCloaked(WindowHandle, cloaked: false);
     }
 
     /// <summary>Re-docks after a display change and hides while a full-screen app is in front.</summary>
@@ -253,7 +264,7 @@ internal sealed partial class DeskOSIslandWindow : Window
             }
             else
             {
-                _ = Win32Helper.ShowWindow(WindowHandle, DesktopToastHudInterop.SwShowNoActivate);
+                ShowUncloaked();
             }
         }
 
