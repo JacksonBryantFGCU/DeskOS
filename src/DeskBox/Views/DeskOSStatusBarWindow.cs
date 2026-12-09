@@ -368,11 +368,11 @@ internal sealed partial class DeskOSStatusBarWindow : Window
 
         if (model.System is { } sys)
         {
-            string text = $"{sys.MemoryPercent}% RAM";
+            string text = $"RAM {sys.MemoryPercent}%";
             string tip = string.Format(System.Globalization.CultureInfo.CurrentCulture, T("DeskOS.Bar.MemoryTip", "{0}% of memory in use"), sys.MemoryPercent);
             if (sys.BatteryPercent is { } battery)
             {
-                text += $"   {(sys.Charging ? "⚡" : string.Empty)}{battery}%";
+                text += sys.Charging ? $" · Charging {battery}%" : $" · Battery {battery}%";
                 tip += sys.Charging ? $" · battery {battery}%, charging" : $" · battery {battery}%";
             }
 
