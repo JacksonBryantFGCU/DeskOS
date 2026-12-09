@@ -15,8 +15,7 @@ namespace DeskBox.Views;
 /// The DeskOS status bar: a thin, see-through strip across the top of the main screen that
 /// Windows keeps clear (maximized windows sit below it). Left: the project you're on, its git
 /// branch and its dev servers. Middle: room for the camera island (or the next open loop when
-/// the island is off). Right: what's playing, what Claude Code is doing, memory and battery,
-/// and the time. Every item opens a small menu of actions; right-click the bar for its look.
+/// the island is off). Right: what's playing and what Claude Code is doing. Every item opens a small menu of actions; right-click the bar for its look.
 /// </summary>
 internal sealed partial class DeskOSStatusBarWindow : Window
 {
@@ -55,8 +54,6 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         Func<bool> IslandEnabled,
         Action Hide);
 
-    /// <summary>Memory in use and battery, read by the app every few seconds.</summary>
-    internal sealed record SystemInfo(int MemoryPercent, int? BatteryPercent, bool Charging);
 
     /// <summary>Everything the bar shows.</summary>
     internal sealed record Model(
@@ -65,7 +62,6 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         DeskOSLoops.Loop? NextLoop = null,
         string? NextLoopDue = null,
         DeskOSIsland.Music? Music = null,
-        SystemInfo? System = null,
         bool ReserveIslandSpace = false);
 
     /// <summary>Width kept free in the middle of the bar for the island's idle pill.</summary>
@@ -100,7 +96,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
 
         var barMenu = new MenuFlyout();
         barMenu.Opening += (_, _) => BuildBarMenu(barMenu);
-        var outer = new Grid { RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Colors.Transparent), Children = { _root } };
+        var outer = new Grid { RequestedTheme = ElementTheme.Dark, Children = { _root } };
         outer.ContextFlyout = barMenu;
         _glass = new DeskOSGlassBackdrop(this, WindowHandle, outer, look);
         _outer = outer;
@@ -368,22 +364,6 @@ internal sealed partial class DeskOSStatusBarWindow : Window
             string tip = string.Join(" · ", new[] { claude.Model, claude.ContextTokens > 0 ? $"{claude.ContextTokens:N0} tokens of context" : null }.Where(p => p is not null));
             _right.Children.Add(Segment(null, "✳ " + text, claudeMenu, accent: working, success: !working, tooltip: tip.Length > 0 ? tip : null));
         }
-
-        if (model.System is { } sys)
-        {
-            string text = $"RAM {sys.MemoryPercent}%";
-            string tip = string.Format(System.Globalization.CultureInfo.CurrentCulture, T("DeskOS.Bar.MemoryTip", "{0}% of memory in use"), sys.MemoryPercent);
-            if (sys.BatteryPercent is { } battery)
-            {
-                text += sys.Charging ? $" · Charging {battery}%" : $" · Battery {battery}%";
-                tip += sys.Charging ? $" · battery {battery}%, charging" : $" · battery {battery}%";
-            }
-
-            _right.Children.Add(Segment(sys.MemoryPercent >= 85 ? "\uE7BA" : "\uE950", text, null, dim: sys.MemoryPercent < 85 && (sys.BatteryPercent ?? 100) > 20, tooltip: tip));
-        }
-
-        DateTime now = DateTime.Now;
-        _right.Children.Add(Segment(null, now.ToString("ddd MMM d   h:mm tt", System.Globalization.CultureInfo.CurrentCulture), null, bold: true));
     }
 
     private FrameworkElement ServerSegment(DeskOSDevStatus.DevServer server)

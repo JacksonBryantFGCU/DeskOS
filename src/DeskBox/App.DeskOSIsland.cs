@@ -1,4 +1,3 @@
-using DeskBox.Platform;
 using DeskBox.Services;
 using DeskBox.Views;
 
@@ -279,30 +278,6 @@ public partial class App
     }
 
     // ------------------------------------------------------------------ system and music
-
-    private static DeskOSStatusBarWindow.SystemInfo? ReadDeskOSSystemInfo()
-    {
-        try
-        {
-            var memory = new CustomWidgetNativeMetrics.MemoryStatusEx { dwLength = (uint)System.Runtime.InteropServices.Marshal.SizeOf<CustomWidgetNativeMetrics.MemoryStatusEx>() };
-            int memoryPercent = CustomWidgetNativeMetrics.GlobalMemoryStatusEx(ref memory) ? (int)memory.dwMemoryLoad : 0;
-            int? battery = null;
-            bool charging = false;
-            if (CustomWidgetNativeMetrics.GetSystemPowerStatus(out CustomWidgetNativeMetrics.SystemPowerStatus power) &&
-                (power.BatteryFlag & 128) == 0 && power.BatteryFlag != 255 && power.BatteryLifePercent <= 100)
-            {
-                battery = power.BatteryLifePercent;
-                charging = power.ACLineStatus == 1;
-            }
-
-            return new DeskOSStatusBarWindow.SystemInfo(memoryPercent, battery, charging);
-        }
-        catch (Exception ex)
-        {
-            Log($"[DeskOS.Bar] System info failed: {ex.Message}");
-            return null;
-        }
-    }
 
     private async Task<DeskOSIsland.Music?> ReadDeskOSMusicAsync()
     {

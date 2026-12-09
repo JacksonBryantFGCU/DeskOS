@@ -13,6 +13,9 @@ namespace DeskBox.Services;
 /// Board layouts (hover or right-click the tab) size the widgets to fill the board, like
 /// Windows snap layouts: for example with three widgets, one full-height column on the
 /// left and two stacked on the right. The chosen layout is remembered per widget count.
+/// Resize a board widget, or drag it up or down within its own column, and the split
+/// between it and its neighbour moves there: it snaps to a half, third or quarter when
+/// you let go close to one, and otherwise stays exactly where you dropped it.
 /// Kept in its own file so upstream DeskBox merges stay small.
 /// </summary>
 public sealed partial class WidgetManager
@@ -31,6 +34,9 @@ public sealed partial class WidgetManager
         public Dictionary<string, RectInt32> Assigned = new(StringComparer.Ordinal);
         public Dictionary<string, RectInt32> Settled = new(StringComparer.Ordinal);
         public Dictionary<int, string> Layouts = [];
+
+        /// <summary>Custom row heights per widget count: one fraction list per column.</summary>
+        public Dictionary<int, List<double[]>> Rows = [];
         public int WidthPercent = DefaultDeskOSBoardWidthPercent;
         public string ActiveLayout = DeskOSBoardLayout.Natural;
         public int MemberCount;
@@ -306,6 +312,10 @@ public sealed partial class WidgetManager
             order.Add(newcomer.Config.Id);
         }
 
+        // A widget resized, or nudged up or down inside its own column, moves the split
+        // next to it instead of being put back to an equal share.
+        bool splitMoved = TryMoveDeskOSSplits(board, order, byId, workArea, scale);
+
         // A member that was dragged (same size, different spot than where it settled) gets reordered.
         string? dragged = null;
         int bestShift = 0;
@@ -315,7 +325,7 @@ public sealed partial class WidgetManager
             {
                 RectInt32 now = byId[id].CoordinatedMoveBounds;
                 int shift = Math.Abs(now.X - settled.X) + Math.Abs(now.Y - settled.Y);
-                if (now.Width == settled.Width && now.Height == settled.Height && shift > bestShift && shift > 8)
+                if (!splitMoved && now.Width == settled.Width && now.Height == settled.Height && shift > bestShift && shift > 8)
                 {
                     dragged = id;
                     bestShift = shift;
@@ -467,16 +477,7 @@ public sealed partial class WidgetManager
         int margin = WidgetPositioningService.ToPhysicalPixels(10, scale);
         int pad = WidgetPositioningService.ToPhysicalPixels(12, scale);
         int gap = DeskOSGap(scale);
-        int panelWidth = Math.Max(
-            WidgetPositioningService.ToPhysicalPixels(280, scale),
-            (int)Math.Round(workArea.Width * board.WidthPercent / 100.0));
-        panelWidth = Math.Min(panelWidth, workArea.Width - 2 * margin);
-        panel = new RectInt32(
-            workArea.X + workArea.Width - margin - panelWidth,
-            workArea.Y + margin,
-            panelWidth,
-            workArea.Height - 2 * margin);
-        var area = new RectInt32(panel.X + pad, panel.Y + pad, panel.Width - 2 * pad, panel.Height - 2 * pad);
+        RectInt32 area = DeskOSBoardArea(board, workArea, scale, out panel);
 
         int floorW = WidgetPositioningService.ToPhysicalPixels(160, scale);
         int floorH = WidgetPositioningService.ToPhysicalPixels(100, scale);
@@ -497,7 +498,13 @@ public sealed partial class WidgetManager
         activeLayout = DeskOSBoardLayout.Resolve(preferred, area, gap, minimums);
         if (activeLayout != DeskOSBoardLayout.Natural)
         {
-            RectInt32[] slots = DeskOSBoardLayout.Compute(area, activeLayout, gap);
+            board.Rows.TryGetValue(order.Count, out List<double[]>? rows);
+            RectInt32[] slots = DeskOSBoardLayout.Compute(area, activeLayout, gap, rows);
+            if (rows is not null && !DeskOSBoardLayout.Fits(slots, minimums))
+            {
+                slots = DeskOSBoardLayout.Compute(area, activeLayout, gap); // custom heights no longer fit
+            }
+
             var fillLayout = new Dictionary<string, RectInt32>(StringComparer.Ordinal);
             for (int index = 0; index < order.Count && index < slots.Length; index++)
             {
@@ -517,6 +524,170 @@ public sealed partial class WidgetManager
 
         return natural;
     }
+
+    /// <summary>The board's glass panel and the area inside its padding that fill layouts use.</summary>
+    private static RectInt32 DeskOSBoardArea(DeskOSBoardState board, RectInt32 workArea, double scale, out RectInt32 panel)
+    {
+        int margin = WidgetPositioningService.ToPhysicalPixels(10, scale);
+        int pad = WidgetPositioningService.ToPhysicalPixels(12, scale);
+        int panelWidth = Math.Max(
+            WidgetPositioningService.ToPhysicalPixels(280, scale),
+            (int)Math.Round(workArea.Width * board.WidthPercent / 100.0));
+        panelWidth = Math.Min(panelWidth, workArea.Width - 2 * margin);
+        panel = new RectInt32(
+            workArea.X + workArea.Width - margin - panelWidth,
+            workArea.Y + margin,
+            panelWidth,
+            workArea.Height - 2 * margin);
+        return new RectInt32(panel.X + pad, panel.Y + pad, panel.Width - 2 * pad, panel.Height - 2 * pad);
+    }
+
+    /// <summary>
+    /// Looks for a fill-layout widget the user resized, or dragged up or down inside its own
+    /// column, since the last layout pass, and moves the split next to it to the new edge
+    /// (snapping to a half, third or quarter within 24 px). Returns true when a split moved.
+    /// Dragging a widget further than half its height, or sideways, is still a reorder.
+    /// </summary>
+    private bool TryMoveDeskOSSplits(
+        DeskOSBoardState board,
+        List<string> order,
+        Dictionary<string, IDesktopWidgetWindow> byId,
+        RectInt32 workArea,
+        double scale)
+    {
+        if (!DeskOSBoardLayout.TryParse(board.ActiveLayout, out DeskOSBoardLayout.Column[] columns) ||
+            columns.Sum(column => column.Count) != order.Count)
+        {
+            return false;
+        }
+
+        RectInt32 area = DeskOSBoardArea(board, workArea, scale, out _);
+        int gap = DeskOSGap(scale);
+        double snap = WidgetPositioningService.ToPhysicalPixels(24, scale);
+        int floorW = WidgetPositioningService.ToPhysicalPixels(160, scale);
+        int floorH = WidgetPositioningService.ToPhysicalPixels(100, scale);
+        int nudge = WidgetPositioningService.ToPhysicalPixels(6, scale);
+        board.Rows.TryGetValue(order.Count, out List<double[]>? saved);
+        List<double[]> rows = columns.Select((column, index) => DeskOSBoardLayout.WeightsFor(saved, index, column.Count)).ToList();
+        double[] widths = columns.Select(column => column.Weight).ToArray();
+
+        SizeInt32 Min(int index)
+        {
+            IDesktopWidgetWindow w = byId[order[index]];
+            if (!w.CanDeskOSResize)
+            {
+                RectInt32 own = w.CoordinatedMoveBounds;
+                return new SizeInt32(own.Width, own.Height);
+            }
+
+            SizeInt32 min = w.DeskOSMinimumSize;
+            return new SizeInt32(Math.Max(min.Width, floorW), Math.Max(min.Height, floorH));
+        }
+
+        int FirstIndexOf(int column) => columns.Take(column).Sum(c => c.Count);
+        int ColumnMinWidth(int column) => Enumerable.Range(FirstIndexOf(column), columns[column].Count).Max(i => Min(i).Width);
+
+        for (int index = 0; index < order.Count; index++)
+        {
+            string id = order[index];
+            if (!board.Settled.TryGetValue(id, out RectInt32 settled) ||
+                !board.Assigned.TryGetValue(id, out RectInt32 assigned) ||
+                Math.Abs(settled.X - assigned.X) > 2 || Math.Abs(settled.Y - assigned.Y) > 2 ||
+                Math.Abs(settled.Width - assigned.Width) > 2 || Math.Abs(settled.Height - assigned.Height) > 2)
+            {
+                continue; // never settled into its slot (too big for it): nothing to read
+            }
+
+            RectInt32 now = byId[id].CoordinatedMoveBounds;
+            (int column, int row) = DeskOSBoardLayout.Locate(columns, index);
+            int count = columns[column].Count;
+            int dTop = now.Y - settled.Y;
+            int dBottom = now.Y + now.Height - (settled.Y + settled.Height);
+            int dLeft = now.X - settled.X;
+            int dRight = now.X + now.Width - (settled.X + settled.Width);
+            bool sameSize = Math.Abs(now.Width - settled.Width) <= 2 && Math.Abs(now.Height - settled.Height) <= 2;
+            double usableH = area.Height - gap * (count - 1);
+            double usableW = area.Width - gap * (columns.Length - 1);
+
+            // Split after row k sits at (bottom of row k) - top - k gaps.
+            double AfterRow(int k, int bottomY) => bottomY - area.Y - gap * k;
+            bool rowsMoved = false;
+            bool widthsMoved = false;
+
+            if (sameSize)
+            {
+                bool insideOwnColumn = Math.Abs(dLeft) < settled.Width / 3 && Math.Abs(dTop) < settled.Height / 2;
+                if (Math.Abs(dTop) <= nudge || !insideOwnColumn || count < 2)
+                {
+                    continue; // not moved, or moved far enough to be a reorder
+                }
+
+                // The edge in the direction of the drag follows the widget.
+                bool up = dTop < 0;
+                if ((up && row > 0) || (!up && row == count - 1))
+                {
+                    rows[column] = DeskOSBoardLayout.MoveSplit(rows[column], row - 1, AfterRow(row - 1, now.Y - gap), usableH, Min(index - 1).Height, Min(index).Height, snap);
+                }
+                else
+                {
+                    rows[column] = DeskOSBoardLayout.MoveSplit(rows[column], row, AfterRow(row, now.Y + now.Height), usableH, Min(index).Height, Min(index + 1).Height, snap);
+                }
+
+                rowsMoved = true;
+            }
+            else
+            {
+                if (Math.Abs(dTop) > nudge && row > 0)
+                {
+                    rows[column] = DeskOSBoardLayout.MoveSplit(rows[column], row - 1, AfterRow(row - 1, now.Y - gap), usableH, Min(index - 1).Height, Min(index).Height, snap);
+                    rowsMoved = true;
+                }
+
+                if (Math.Abs(dBottom) > nudge && row < count - 1)
+                {
+                    rows[column] = DeskOSBoardLayout.MoveSplit(rows[column], row, AfterRow(row, now.Y + now.Height), usableH, Min(index).Height, Min(index + 1).Height, snap);
+                    rowsMoved = true;
+                }
+
+                if (Math.Abs(dLeft) > nudge && column > 0)
+                {
+                    widths = DeskOSBoardLayout.MoveSplit(widths, column - 1, now.X - gap - area.X - gap * (column - 1), usableW, ColumnMinWidth(column - 1), ColumnMinWidth(column), snap);
+                    widthsMoved = true;
+                }
+
+                if (Math.Abs(dRight) > nudge && column < columns.Length - 1)
+                {
+                    widths = DeskOSBoardLayout.MoveSplit(widths, column, now.X + now.Width - area.X - gap * column, usableW, ColumnMinWidth(column), ColumnMinWidth(column + 1), snap);
+                    widthsMoved = true;
+                }
+            }
+
+            if (!rowsMoved && !widthsMoved)
+            {
+                continue;
+            }
+
+            if (rowsMoved)
+            {
+                board.Rows[order.Count] = rows;
+            }
+
+            if (widthsMoved)
+            {
+                board.Layouts[order.Count] = DeskOSBoardLayout.WithColumnWeights(columns, widths);
+            }
+
+            board.Assigned.Clear();
+            SaveDeskOSBoardState(board);
+            App.Log($"[DeskOS.Board] Split moved by {id}: layout {board.Layouts.GetValueOrDefault(order.Count, board.ActiveLayout)}, rows {FormatDeskOSRows(rows)}");
+            return true;
+        }
+
+        return false;
+    }
+
+    private static string FormatDeskOSRows(IEnumerable<double[]> rows) =>
+        string.Join(";", rows.Select(column => string.Join(",", column.Select(w => w.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)))));
 
     /// <summary>Opens the snap-layout style picker next to the board tab.</summary>
     public void ShowDeskOSLayoutPicker(bool openedByHover)
@@ -559,6 +730,7 @@ public sealed partial class WidgetManager
         }
 
         board.Layouts[count] = layout;
+        board.Rows.Remove(count); // a freshly picked layout starts with equal rows
         board.Assigned.Clear();
         SaveDeskOSBoardState(board);
         App.Log($"[DeskOS.Board] Layout for {count} widget(s) set to {layout}");
@@ -793,6 +965,19 @@ public sealed partial class WidgetManager
                 {
                     board.WidthPercent = Math.Clamp(percent, 15, 60);
                 }
+                else if (key.StartsWith("rows.", StringComparison.Ordinal) &&
+                         int.TryParse(key["rows.".Length..], out int rowCount))
+                {
+                    var columns = new List<double[]>();
+                    foreach (string column in value.Split(';', StringSplitOptions.TrimEntries))
+                    {
+                        columns.Add(column.Split(',', StringSplitOptions.TrimEntries)
+                            .Select(part => double.TryParse(part, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double w) ? w : 0)
+                            .ToArray());
+                    }
+
+                    board.Rows[rowCount] = columns;
+                }
                 else if (key.StartsWith("layout.", StringComparison.Ordinal) &&
                          int.TryParse(key["layout.".Length..], out int count) &&
                          (value == DeskOSBoardLayout.Natural || DeskOSBoardLayout.CountOf(value) == count))
@@ -820,6 +1005,7 @@ public sealed partial class WidgetManager
                 $"width={board.WidthPercent}",
             };
             lines.AddRange(board.Layouts.OrderBy(pair => pair.Key).Select(pair => $"layout.{pair.Key}={pair.Value}"));
+            lines.AddRange(board.Rows.OrderBy(pair => pair.Key).Select(pair => $"rows.{pair.Key}={FormatDeskOSRows(pair.Value)}"));
             File.WriteAllLines(path, lines);
         }
         catch (Exception ex)

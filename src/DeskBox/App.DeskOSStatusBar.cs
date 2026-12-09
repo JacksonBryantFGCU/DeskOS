@@ -43,7 +43,6 @@ public partial class App
         public DeskOSLoops.Loop? NextLoop;
         public string? NextLoopDue;
         public bool ServersSeen;
-        public DeskOSStatusBarWindow.SystemInfo? System;
         public DeskOSIsland.Music? Music;
     }
 
@@ -275,9 +274,8 @@ public partial class App
         }
 
         nextLoop = state.NextLoop;
-        if (tick % 2 == 0 || state.System is null)
+        if (tick % 2 == 0)
         {
-            state.System = ReadDeskOSSystemInfo();
             state.Music = await ReadDeskOSMusicAsync();
         }
 
@@ -287,7 +285,6 @@ public partial class App
             nextLoop,
             state.NextLoopDue,
             state.Music,
-            state.System,
             _deskOSBarPrefs.Island);
     }
 

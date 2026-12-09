@@ -118,12 +118,12 @@ public sealed class DeskOSIslandTests
     }
 
     [Fact]
-    public void GlassLooks_GoFromClearestToSolid()
+    public void GlassLooks_GoFromClearestToSolid_AndGlassIsSeeThrough()
     {
-        var clear = DeskBox.Views.DeskOSGlassBackdrop.Recipe(DeskBox.Views.DeskOSGlassBackdrop.Look.Clear);
-        var glass = DeskBox.Views.DeskOSGlassBackdrop.Recipe(DeskBox.Views.DeskOSGlassBackdrop.Look.Glass);
-        var solid = DeskBox.Views.DeskOSGlassBackdrop.Recipe(DeskBox.Views.DeskOSGlassBackdrop.Look.Solid);
-        Assert.True(clear.TintOpacity < glass.TintOpacity && glass.TintOpacity < solid.TintOpacity);
-        Assert.True(clear.Fallback.A < glass.Fallback.A && glass.Fallback.A < solid.Fallback.A);
+        byte clear = DeskBox.Views.DeskOSGlassBackdrop.Tint(DeskBox.Views.DeskOSGlassBackdrop.Look.Clear).A;
+        byte glass = DeskBox.Views.DeskOSGlassBackdrop.Tint(DeskBox.Views.DeskOSGlassBackdrop.Look.Glass).A;
+        byte solid = DeskBox.Views.DeskOSGlassBackdrop.Tint(DeskBox.Views.DeskOSGlassBackdrop.Look.Solid).A;
+        Assert.True(clear < glass && glass < solid);
+        Assert.InRange(glass, (byte)0x60, (byte)0xA0);
     }
 }
