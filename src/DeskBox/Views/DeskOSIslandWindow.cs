@@ -82,6 +82,7 @@ internal sealed partial class DeskOSIslandWindow : Window
         int square = 1; // DWMWCP_DONOTROUND: the pill draws its own corners
         Win32Helper.TrySetDwmWindowAttribute(WindowHandle, Win32Helper.DWMWA_WINDOW_CORNER_PREFERENCE, ref square);
         SystemBackdrop = new SolidTintSystemBackdrop(Color.FromArgb(0, 0, 0, 0));
+        Win32Helper.EnableTransparentWindowHost(WindowHandle);
 
         _hideTimer = DispatcherQueue.CreateTimer();
         _hideTimer.IsRepeating = false;
@@ -242,6 +243,7 @@ internal sealed partial class DeskOSIslandWindow : Window
     {
         _appWindow.Show(false);
         _ = Win32Helper.ShowWindow(WindowHandle, DesktopToastHudInterop.SwShowNoActivate);
+        Win32Helper.EnableTransparentWindowHost(WindowHandle);
         DesktopToastHudInterop.SetCloaked(WindowHandle, cloaked: false);
     }
 

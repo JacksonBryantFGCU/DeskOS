@@ -34,6 +34,7 @@ internal sealed class DeskOSGlassBackdrop : IDisposable
     private readonly ElementBackdropTargetBridge? _bridge;
     private DesktopAcrylicController? _controller;
     private SystemBackdropConfiguration? _configuration;
+    private readonly IntPtr _hwnd;
     private Look _look;
     private bool _disposed;
 
@@ -45,12 +46,14 @@ internal sealed class DeskOSGlassBackdrop : IDisposable
     };
 
     /// <summary>Puts the glass behind <paramref name="root"/>'s other children and makes the window see-through.</summary>
-    public DeskOSGlassBackdrop(Window window, Panel root, Look look)
+    public DeskOSGlassBackdrop(Window window, IntPtr hwnd, Panel root, Look look)
     {
         _look = look;
+        _hwnd = hwnd;
         bool acrylic = WindowsCompatibilityService.SupportsDesktopAcrylic;
         _windowBackdrop = new SolidTintSystemBackdrop(acrylic ? Color.FromArgb(0, 0, 0, 0) : Recipe(look).Fallback);
         window.SystemBackdrop = _windowBackdrop;
+        EnsureTransparentHost();
         if (!acrylic)
         {
             return;
@@ -65,6 +68,19 @@ internal sealed class DeskOSGlassBackdrop : IDisposable
         _bridge = new ElementBackdropTargetBridge(onTargetChanged: Attach, onTargetDisconnecting: _ => DisposeController());
         element.SystemBackdrop = _bridge;
         root.Children.Insert(0, element);
+    }
+
+    /// <summary>
+    /// Per-pixel-alpha window surface (what DeskOS widgets use). The tint backdrop only does
+    /// this itself once the window has content, so call it explicitly, and again after any
+    /// style change that rebuilds the frame.
+    /// </summary>
+    public void EnsureTransparentHost()
+    {
+        if (_hwnd != IntPtr.Zero)
+        {
+            DeskBox.Platform.Win32Helper.EnableTransparentWindowHost(_hwnd);
+        }
     }
 
     public void SetLook(Look look)

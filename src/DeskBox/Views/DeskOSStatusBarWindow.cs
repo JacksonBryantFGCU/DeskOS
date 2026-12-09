@@ -102,7 +102,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         barMenu.Opening += (_, _) => BuildBarMenu(barMenu);
         var outer = new Grid { RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Colors.Transparent), Children = { _root } };
         outer.ContextFlyout = barMenu;
-        _glass = new DeskOSGlassBackdrop(this, outer, look);
+        _glass = new DeskOSGlassBackdrop(this, WindowHandle, outer, look);
         _outer = outer;
         Content = _outer;
         Closed += (_, _) => _glass.Dispose();
@@ -168,6 +168,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         _appWindow.MoveAndResize(new Windows.Graphics.RectInt32(bounds.X, bounds.Y, bounds.Width, bounds.Height));
         _appWindow.Show(false);
         StripChrome();
+        _glass.EnsureTransparentHost();
         DeskOSAppBar.KeepOnTop(WindowHandle);
         App.Log($"[DeskOS.Bar] Docked at {bounds.X},{bounds.Y} {bounds.Width}x{bounds.Height} registered={_registered}");
     }
