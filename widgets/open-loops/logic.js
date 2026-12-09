@@ -38,9 +38,11 @@ function rank(loops, today) {
   const active = loops.filter(l => l.status === "now" && !(dayNumber(l.snoozed_until) > today));
   const touched = l => today - (dayNumber(l.last_touched) ?? today);
   const dueSoon = l => { const d = dayNumber(l.due); return d != null && d - today <= 7; };
-  const first = active.filter(dueSoon).sort((a, b) => dayNumber(a.due) - dayNumber(b.due));
-  const second = active.filter(l => !first.includes(l) && touched(l) <= 3).sort((a, b) => touched(a) - touched(b));
-  const rest = active.filter(l => !first.includes(l) && !second.includes(l)).sort((a, b) => touched(b) - touched(a));
+  // Ties: sooner due date first, then by id, matching loops.py.
+  const tie = (a, b) => (a.due || "9999-12-31").localeCompare(b.due || "9999-12-31") || String(a.id).localeCompare(String(b.id));
+  const first = active.filter(dueSoon).sort((a, b) => dayNumber(a.due) - dayNumber(b.due) || tie(a, b));
+  const second = active.filter(l => !first.includes(l) && touched(l) <= 3).sort((a, b) => touched(a) - touched(b) || tie(a, b));
+  const rest = active.filter(l => !first.includes(l) && !second.includes(l)).sort((a, b) => touched(b) - touched(a) || tie(a, b));
   return first.concat(second, rest);
 }
 
