@@ -667,6 +667,7 @@ public abstract partial class WidgetWindowBase
         ResizeDirection = direction;
         DisplayChangeWatcher?.SuppressRestore();
         OnResizeStart();
+        NotifyDeskOSResizeStarted();
         if (!Win32Helper.TryGetPointerScreenPoint(HWnd, RootElement, e, out InitialPointerPt))
         {
             Win32Helper.GetCursorPos(out InitialPointerPt);
@@ -786,6 +787,7 @@ public abstract partial class WidgetWindowBase
         finally
         {
             _deferInteractiveResizeConfigUpdates = false;
+            NotifyDeskOSResizeEnded();
         }
     }
 

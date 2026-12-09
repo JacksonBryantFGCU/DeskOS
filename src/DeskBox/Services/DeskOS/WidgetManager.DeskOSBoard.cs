@@ -37,6 +37,11 @@ public sealed partial class WidgetManager
 
         /// <summary>Custom row heights per widget count: one fraction list per column.</summary>
         public Dictionary<int, List<double[]>> Rows = [];
+
+        /// <summary>The widget whose edge is being dragged right now, for the live preview.</summary>
+        public IntPtr LiveHandle;
+        public Func<bool>? LiveStillResizing;
+        public DispatcherQueueTimer? LiveTimer;
         public int WidthPercent = DefaultDeskOSBoardWidthPercent;
         public string ActiveLayout = DeskOSBoardLayout.Natural;
         public int MemberCount;
@@ -553,8 +558,27 @@ public sealed partial class WidgetManager
         List<string> order,
         Dictionary<string, IDesktopWidgetWindow> byId,
         RectInt32 workArea,
-        double scale)
+        double scale) =>
+        TryComputeDeskOSSplits(board, order, byId, workArea, scale, onlyId: null, preview: false, out _, out _);
+
+    /// <summary>
+    /// The split logic behind <see cref="TryMoveDeskOSSplits"/>. With <paramref name="preview"/>
+    /// (a resize still in progress) it only looks at <paramref name="onlyId"/>, doesn't snap and
+    /// doesn't save: it hands back the rows and layout so the neighbours can follow live.
+    /// </summary>
+    private bool TryComputeDeskOSSplits(
+        DeskOSBoardState board,
+        List<string> order,
+        Dictionary<string, IDesktopWidgetWindow> byId,
+        RectInt32 workArea,
+        double scale,
+        string? onlyId,
+        bool preview,
+        out List<double[]> rowsOut,
+        out string layoutOut)
     {
+        rowsOut = [];
+        layoutOut = board.ActiveLayout;
         if (!DeskOSBoardLayout.TryParse(board.ActiveLayout, out DeskOSBoardLayout.Column[] columns) ||
             columns.Sum(column => column.Count) != order.Count)
         {
@@ -563,7 +587,7 @@ public sealed partial class WidgetManager
 
         RectInt32 area = DeskOSBoardArea(board, workArea, scale, out _);
         int gap = DeskOSGap(scale);
-        double snap = WidgetPositioningService.ToPhysicalPixels(24, scale);
+        double snap = preview ? 0 : WidgetPositioningService.ToPhysicalPixels(24, scale);
         int floorW = WidgetPositioningService.ToPhysicalPixels(160, scale);
         int floorH = WidgetPositioningService.ToPhysicalPixels(100, scale);
         int nudge = WidgetPositioningService.ToPhysicalPixels(6, scale);
@@ -590,6 +614,11 @@ public sealed partial class WidgetManager
         for (int index = 0; index < order.Count; index++)
         {
             string id = order[index];
+            if (onlyId is not null && id != onlyId)
+            {
+                continue;
+            }
+
             if (!board.Settled.TryGetValue(id, out RectInt32 settled) ||
                 !board.Assigned.TryGetValue(id, out RectInt32 assigned) ||
                 Math.Abs(settled.X - assigned.X) > 2 || Math.Abs(settled.Y - assigned.Y) > 2 ||
@@ -613,6 +642,11 @@ public sealed partial class WidgetManager
             double AfterRow(int k, int bottomY) => bottomY - area.Y - gap * k;
             bool rowsMoved = false;
             bool widthsMoved = false;
+
+            if (sameSize && preview)
+            {
+                continue; // live preview is only for edge resizes
+            }
 
             if (sameSize)
             {
@@ -667,6 +701,13 @@ public sealed partial class WidgetManager
                 continue;
             }
 
+            if (preview)
+            {
+                rowsOut = rows;
+                layoutOut = widthsMoved ? DeskOSBoardLayout.WithColumnWeights(columns, widths) : board.ActiveLayout;
+                return true;
+            }
+
             if (rowsMoved)
             {
                 board.Rows[order.Count] = rows;
@@ -684,6 +725,138 @@ public sealed partial class WidgetManager
         }
 
         return false;
+    }
+
+    /// <summary>A board widget's edge is being dragged: let its neighbours follow until release.</summary>
+    public void NotifyDeskOSResizeStarted(IntPtr hwnd, Func<bool> stillResizing)
+    {
+        if (_deskOSBoard is not { } board || !board.Enabled || board.Collapsed || board.Queue is null ||
+            board.ActiveLayout == DeskOSBoardLayout.Natural)
+        {
+            return;
+        }
+
+        board.LiveHandle = hwnd;
+        board.LiveStillResizing = stillResizing;
+        if (board.LiveTimer is null)
+        {
+            board.LiveTimer = board.Queue.CreateTimer();
+            board.LiveTimer.Interval = TimeSpan.FromMilliseconds(33);
+            board.LiveTimer.IsRepeating = true;
+            board.LiveTimer.Tick += (_, _) => PreviewDeskOSSplit();
+        }
+
+        board.LiveTimer.Start();
+    }
+
+    /// <summary>The resize finished: stop following and snap the split straight away.</summary>
+    public void NotifyDeskOSResizeEnded(IntPtr hwnd)
+    {
+        if (_deskOSBoard is not { } board || board.LiveHandle != hwnd)
+        {
+            return;
+        }
+
+        StopDeskOSLivePreview(board);
+        if (board.Queue is { } queue)
+        {
+            DispatcherQueueTimer settle = queue.CreateTimer();
+            settle.Interval = TimeSpan.FromMilliseconds(150);
+            settle.IsRepeating = false;
+            settle.Tick += (_, _) => DeskOSBoardTick();
+            settle.Start();
+        }
+    }
+
+    private static void StopDeskOSLivePreview(DeskOSBoardState board)
+    {
+        board.LiveTimer?.Stop();
+        board.LiveHandle = IntPtr.Zero;
+        board.LiveStillResizing = null;
+    }
+
+    /// <summary>
+    /// While a board widget is being resized, sizes the widgets that share its split (the one
+    /// above or below it, or the next column) so the board stays filled. No snapping until release.
+    /// </summary>
+    private void PreviewDeskOSSplit()
+    {
+        if (_deskOSBoard is not { } board || board.LiveHandle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            if (board.LiveStillResizing?.Invoke() != true)
+            {
+                StopDeskOSLivePreview(board);
+                return;
+            }
+
+            if (!TryGetPrimaryWorkArea(out RectInt32 workArea))
+            {
+                return;
+            }
+
+            double scale = WidgetPositioningService.GetDpiScale(workArea);
+            var byId = new Dictionary<string, IDesktopWidgetWindow>(StringComparer.Ordinal);
+            string? liveId = null;
+            foreach (IDesktopWidgetWindow window in GetLoadedDesktopWindows())
+            {
+                if (window.Visible && window.WindowHandle != IntPtr.Zero && board.Order.Contains(window.Config.Id) &&
+                    window.CanParticipateInCoordinatedMove && !window.IsCompactArrangementActive)
+                {
+                    byId.TryAdd(window.Config.Id, window);
+                    if (window.WindowHandle == board.LiveHandle)
+                    {
+                        liveId = window.Config.Id;
+                    }
+                }
+            }
+
+            List<string> order = board.Order.Where(byId.ContainsKey).ToList();
+            if (liveId is null || order.Count != board.MemberCount ||
+                !TryComputeDeskOSSplits(board, order, byId, workArea, scale, liveId, preview: true, out List<double[]> rows, out string layout))
+            {
+                return;
+            }
+
+            RectInt32 area = DeskOSBoardArea(board, workArea, scale, out _);
+            RectInt32[] slots = DeskOSBoardLayout.Compute(area, layout, DeskOSGap(scale), rows);
+            for (int index = 0; index < order.Count && index < slots.Length; index++)
+            {
+                string id = order[index];
+                IDesktopWidgetWindow window = byId[id];
+                if (id == liveId || !window.CanDeskOSResize)
+                {
+                    continue;
+                }
+
+                RectInt32 target = slots[index];
+                RectInt32 now = window.CoordinatedMoveBounds;
+                if (Math.Abs(now.X - target.X) <= 2 && Math.Abs(now.Y - target.Y) <= 2 &&
+                    Math.Abs(now.Width - target.Width) <= 2 && Math.Abs(now.Height - target.Height) <= 2)
+                {
+                    continue;
+                }
+
+                SizeInt32 min = window.DeskOSMinimumSize;
+                if (target.Width < min.Width || target.Height < min.Height)
+                {
+                    continue; // the neighbour can't get that small; the release will clamp the split
+                }
+
+                window.ApplyDeskOSBoardBounds(target);
+                board.Settled[id] = target;
+                board.Assigned[id] = target;
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log($"[DeskOS.Board] Live resize preview failed: {ex.Message}");
+            StopDeskOSLivePreview(board);
+        }
     }
 
     private static string FormatDeskOSRows(IEnumerable<double[]> rows) =>

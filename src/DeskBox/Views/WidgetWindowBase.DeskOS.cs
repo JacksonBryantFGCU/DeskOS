@@ -53,4 +53,30 @@ public abstract partial class WidgetWindowBase
             QueueBackdropRefresh();
         }
     }
+
+    /// <summary>Tells the DeskOS board a manual edge resize began, so neighbours can follow live.</summary>
+    private void NotifyDeskOSResizeStarted()
+    {
+        try
+        {
+            App.Current?.WidgetManager?.NotifyDeskOSResizeStarted(HWnd, () => IsResizing && !IsClosing);
+        }
+        catch (Exception ex)
+        {
+            App.Log($"[DeskOS.Board] Live resize start failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>Tells the DeskOS board the resize finished, so it can snap the split right away.</summary>
+    private void NotifyDeskOSResizeEnded()
+    {
+        try
+        {
+            App.Current?.WidgetManager?.NotifyDeskOSResizeEnded(HWnd);
+        }
+        catch (Exception ex)
+        {
+            App.Log($"[DeskOS.Board] Live resize end failed: {ex.Message}");
+        }
+    }
 }
