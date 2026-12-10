@@ -52,7 +52,9 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         Action<DeskOSGlassBackdrop.Look> SetLook,
         Action ToggleIsland,
         Func<bool> IslandEnabled,
-        Action Hide);
+        Action Hide,
+        Action<string> OpenReleaseNotes,
+        Action DismissNewVersion);
 
 
     /// <summary>Everything the bar shows.</summary>
@@ -62,7 +64,8 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         DeskOSLoops.Loop? NextLoop = null,
         string? NextLoopDue = null,
         DeskOSIsland.Music? Music = null,
-        bool ReserveIslandSpace = false);
+        bool ReserveIslandSpace = false,
+        string? NewVersion = null);
 
     /// <summary>Width kept free in the middle of the bar for the island's idle pill.</summary>
     public const double IslandGapDip = 300;
@@ -363,6 +366,16 @@ internal sealed partial class DeskOSStatusBarWindow : Window
 
             string tip = string.Join(" · ", new[] { claude.Model, claude.ContextTokens > 0 ? $"{claude.ContextTokens:N0} tokens of context" : null }.Where(p => p is not null));
             _right.Children.Add(Segment(null, "✳ " + text, claudeMenu, accent: working, success: !working, tooltip: tip.Length > 0 ? tip : null));
+        }
+
+        // After an update: the new version number in the corner instead of a release-notes window.
+        if (model.NewVersion is { Length: > 0 } version)
+        {
+            var versionMenu = new MenuFlyout();
+            versionMenu.Items.Add(Item(T("DeskOS.Bar.WhatsNew", "What's new"), "\uE789", () => _actions.OpenReleaseNotes(version)));
+            versionMenu.Items.Add(Item(T("DeskOS.Bar.DismissVersion", "Dismiss"), "\uE711", () => _actions.DismissNewVersion()));
+            _right.Children.Add(Segment(null, "v" + version, versionMenu, accent: true,
+                tooltip: string.Format(System.Globalization.CultureInfo.CurrentCulture, T("DeskOS.Bar.UpdatedTo", "Updated to DeskOS {0}. Click for what's new."), version)));
         }
     }
 

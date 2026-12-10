@@ -112,7 +112,9 @@ public partial class App
                     StopDeskOSStatusBar();
                     WriteDeskOSStatusBarEnabled(false);
                     DeskOSCommandRunner.Notify?.Invoke(LocalizationService.T("DeskOS.Bar.HiddenHint"), true);
-                });
+                },
+                version => OpenAppReleaseNotesWindow(version),
+                () => _deskOSNewVersion = null);
             _deskOSBar = new DeskOSStatusBarWindow(actions, _deskOSBarPrefs.Look);
             _deskOSBar.Dock();
             _deskOSBar.Show(new DeskOSStatusBarWindow.Model(
@@ -318,8 +320,12 @@ public partial class App
             nextLoop,
             state.NextLoopDue,
             state.Music,
-            _deskOSBarPrefs.Island);
+            _deskOSBarPrefs.Island,
+            _deskOSNewVersion);
     }
+
+    /// <summary>Set for this session after an update; the bar shows it in the corner until dismissed.</summary>
+    private string? _deskOSNewVersion;
 
     private static async Task<DeskOSDevStatus.GitStatus?> ReadDeskOSGitAsync(string folder)
     {

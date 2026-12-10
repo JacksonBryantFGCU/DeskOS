@@ -3017,7 +3017,16 @@ public partial class App : Application
                     SettingsService.Settings.LastRunVersion,
                     currentVersion))
             {
-                OpenAppReleaseNotesWindow(currentVersion);
+                // DeskOS: no window after an update. The status bar shows the new version number in
+                // its corner (click it for the notes); without the bar, one quiet toast says it instead.
+                _deskOSNewVersion = currentVersion;
+                if (!_deskOSBarPrefs.Enabled)
+                {
+                    EnsureDeskOSCommandRunner();
+                    DeskOSCommandRunner.Notify?.Invoke(DeskOSFormat(LocalizationService.T("DeskOS.Bar.UpdatedTo"), currentVersion), false);
+                }
+
+                Log($"[Update] Updated to {currentVersion}; shown as the status bar version badge");
             }
         }
         catch (Exception ex)
@@ -3026,8 +3035,17 @@ public partial class App : Application
         }
         finally
         {
+            bool changed = !string.Equals(SettingsService.Settings.LastRunVersion, currentVersion, StringComparison.Ordinal);
             SettingsService.Settings.LastRunVersion = currentVersion;
-            SettingsService.SaveDebounced(notifySubscribers: false);
+            if (changed)
+            {
+                // Saved now, not debounced: a restart right after an update must not see it as new again.
+                _ = SettingsService.SaveAsync(notifySubscribers: false);
+            }
+            else
+            {
+                SettingsService.SaveDebounced(notifySubscribers: false);
+            }
         }
     }
 
