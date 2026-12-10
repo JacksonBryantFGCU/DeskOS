@@ -1,0 +1,326 @@
+{
+  "schemaVersion": 1,
+  "id": "deskbox.loops",
+  "origin": "official",
+  "name": "${$i18n.widgetName}",
+  "version": "1.0.0",
+  "author": "DeskBox",
+  "description": "${$i18n.widgetDescription}",
+  "icon": "🔁",
+  "minSize": {
+    "width": 300,
+    "height": 260
+  },
+  "defaultSize": {
+    "width": 380,
+    "height": 460
+  },
+  "script": {
+    "entry": "logic.js",
+    "tickIntervalMs": 0
+  },
+  "settings": [
+    {
+      "key": "loopsDir",
+      "type": "text",
+      "label": "${$i18n.setLoopsDir}",
+      "default": "%USERPROFILE%\\Documents\\loops",
+      "placeholder": "C:\\Users\\you\\Documents\\loops"
+    },
+    {
+      "key": "editor",
+      "type": "text",
+      "label": "${$i18n.setEditor}",
+      "default": "vscode-insiders",
+      "placeholder": "vscode or vscode-insiders"
+    },
+    {
+      "key": "showParked",
+      "type": "toggle",
+      "label": "${$i18n.setShowParked}",
+      "default": false
+    }
+  ],
+  "state": {
+    "scanRaw": "",
+    "lastResult": ""
+  },
+  "sources": [
+    {
+      "id": "scan",
+      "type": "command",
+      "executable": "powershell.exe",
+      "workingDirectory": "${$settings.loopsDir}",
+      "arguments": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference='SilentlyContinue'; if (Test-Path .git) { git pull --ff-only -q 2>$null | Out-Null }; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $PWD 'loops.json')"
+      ],
+      "stateKey": "scanRaw",
+      "intervalMs": 900000,
+      "timeoutMs": 60000
+    }
+  ],
+  "capsule": {
+    "title": "${$i18n.widgetName}",
+    "summary": "${$computed.capsuleSummary}",
+    "glyph": "🔁",
+    "badge": "${$computed.dueBadge}"
+  },
+  "root": "main",
+  "elements": {
+    "main": {
+      "type": "Stack",
+      "padding": "12",
+      "spacing": 8,
+      "children": [
+        "header",
+        "list_loops",
+        "txt_result"
+      ]
+    },
+    "header": {
+      "type": "Grid",
+      "columns": "*,Auto,Auto",
+      "columnSpacing": 4,
+      "children": [
+        "txt_summary",
+        "btn_add",
+        "btn_refresh"
+      ]
+    },
+    "txt_summary": {
+      "type": "Text",
+      "column": 0,
+      "text": "${$computed.summary}",
+      "style": "caption",
+      "color": "secondary",
+      "verticalAlignment": "center",
+      "maxLines": 1
+    },
+    "btn_add": {
+      "type": "IconButton",
+      "column": 1,
+      "icon": "➕",
+      "size": 26,
+      "variant": "subtle",
+      "tooltip": "${$i18n.addTip}",
+      "onClick": {
+        "type": "command.run",
+        "id": "add",
+        "executable": "wt.exe",
+        "arguments": [
+          "powershell.exe",
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "deskos\\commands\\loops-add.ps1"
+        ],
+        "workingDirectory": "${$settings.loopsDir}"
+      }
+    },
+    "btn_refresh": {
+      "type": "IconButton",
+      "column": 2,
+      "icon": "refresh",
+      "size": 26,
+      "variant": "subtle",
+      "tooltip": "${$i18n.syncTip}",
+      "onClick": {
+        "type": "source.refresh",
+        "targetId": "scan"
+      }
+    },
+    "list_loops": {
+      "type": "List",
+      "variant": "divided",
+      "items": "${$computed.rows}",
+      "emptyState": {
+        "icon": "🔁",
+        "title": "${$computed.emptyTitle}",
+        "subtitle": "${$computed.emptySubtitle}"
+      },
+      "itemTemplate": "row_loop",
+      "hoverActions": [
+        "btn_done",
+        "btn_snooze",
+        "btn_park"
+      ]
+    },
+    "row_loop": {
+      "type": "Stack",
+      "spacing": 2,
+      "padding": "0,3",
+      "onClick": {
+        "type": "script.run",
+        "fn": "resume"
+      },
+      "children": [
+        "row_top",
+        "txt_next",
+        "row_badges"
+      ]
+    },
+    "row_top": {
+      "type": "Grid",
+      "columns": "*,Auto",
+      "columnSpacing": 6,
+      "children": [
+        "txt_title",
+        "txt_rank"
+      ]
+    },
+    "txt_title": {
+      "type": "Text",
+      "column": 0,
+      "text": "${$item.title}",
+      "style": "bodyStrong",
+      "maxLines": 1
+    },
+    "txt_rank": {
+      "type": "Text",
+      "column": 1,
+      "text": "${$item.rankText}",
+      "style": "caption",
+      "color": "accent",
+      "maxLines": 1,
+      "verticalAlignment": "center"
+    },
+    "txt_next": {
+      "type": "Text",
+      "text": "${$item.nextText}",
+      "style": "caption",
+      "color": "secondary",
+      "maxLines": 2
+    },
+    "row_badges": {
+      "type": "Wrap",
+      "spacing": 4,
+      "children": [
+        "badge_area",
+        "badge_due",
+        "badge_overdue",
+        "badge_stale",
+        "badge_parked"
+      ]
+    },
+    "badge_area": {
+      "type": "Badge",
+      "text": "${$item.area}",
+      "tone": "muted"
+    },
+    "badge_due": {
+      "type": "Badge",
+      "when": "${$item.dueState == 'soon'}",
+      "text": "${$item.dueText}",
+      "tone": "warning"
+    },
+    "badge_overdue": {
+      "type": "Badge",
+      "when": "${$item.dueState == 'overdue'}",
+      "text": "${$item.dueText}",
+      "tone": "violet"
+    },
+    "badge_stale": {
+      "type": "Badge",
+      "when": "${$item.isStale == 'true'}",
+      "text": "${$item.staleText}",
+      "tone": "accent"
+    },
+    "badge_parked": {
+      "type": "Badge",
+      "when": "${$item.status == 'parked'}",
+      "text": "${$i18n.parkedBadge}",
+      "tone": "muted"
+    },
+    "btn_done": {
+      "type": "IconButton",
+      "icon": "✅",
+      "size": 22,
+      "variant": "subtle",
+      "tooltip": "${$i18n.doneTip}",
+      "onClick": {
+        "type": "command.run",
+        "id": "done",
+        "jobKey": "loops",
+        "executable": "powershell.exe",
+        "arguments": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "deskos\\loop.ps1",
+          "done",
+          "${$item.id}"
+        ],
+        "workingDirectory": "${$settings.loopsDir}",
+        "longRunning": true,
+        "onComplete": "onLoopCommandDone"
+      }
+    },
+    "btn_snooze": {
+      "type": "IconButton",
+      "icon": "💤",
+      "size": 22,
+      "variant": "subtle",
+      "tooltip": "${$i18n.snoozeTip}",
+      "onClick": {
+        "type": "command.run",
+        "id": "snooze",
+        "jobKey": "loops",
+        "executable": "powershell.exe",
+        "arguments": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "deskos\\loop.ps1",
+          "snooze",
+          "${$item.id}",
+          "${$item.snoozeTo}"
+        ],
+        "workingDirectory": "${$settings.loopsDir}",
+        "longRunning": true,
+        "onComplete": "onLoopCommandDone"
+      }
+    },
+    "btn_park": {
+      "type": "IconButton",
+      "icon": "📦",
+      "size": 22,
+      "variant": "subtle",
+      "tooltip": "${$i18n.parkTip}",
+      "onClick": {
+        "type": "command.run",
+        "id": "park",
+        "jobKey": "loops",
+        "executable": "powershell.exe",
+        "arguments": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "deskos\\loop.ps1",
+          "park",
+          "${$item.id}"
+        ],
+        "workingDirectory": "${$settings.loopsDir}",
+        "longRunning": true,
+        "onComplete": "onLoopCommandDone"
+      }
+    },
+    "txt_result": {
+      "type": "Text",
+      "when": "${state.lastResult != ''}",
+      "text": "${state.lastResult}",
+      "style": "caption",
+      "color": "muted",
+      "maxLines": 2
+    }
+  }
+}

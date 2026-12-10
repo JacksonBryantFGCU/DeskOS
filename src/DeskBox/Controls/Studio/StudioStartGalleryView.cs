@@ -228,6 +228,7 @@ internal sealed class StudioStartGalleryView : IDisposable
             (CustomWidgetTemplates.WeatherDeskTemplateId, "🌤️", "CustomWidget.Template.WeatherDesk.Name", "CustomWidget.Template.WeatherDesk.Description", string.Empty, TemplateGalleryCategory.Live),
             (CustomWidgetTemplates.NewsRssStarterId, "📰", "CustomWidget.Studio.Starter.NewsRss.Label", "CustomWidget.Workshop.Card.NewsRss.Desc", "CustomWidget.Studio.Starter.NewsRss.Prompt", TemplateGalleryCategory.Live),
             (CustomWidgetTemplates.CodeDeskTemplateId, "💻", "CustomWidget.Template.CodeDesk.Name", "CustomWidget.Template.CodeDesk.Description", string.Empty, TemplateGalleryCategory.Tools), // DeskOS
+            (CustomWidgetTemplates.LoopsTemplateId, "🔁", "CustomWidget.Template.Loops.Name", "CustomWidget.Template.Loops.Description", string.Empty, TemplateGalleryCategory.Tools), // DeskOS
             (CustomWidgetTemplates.WorldClockTemplateId, "🌍", "CustomWidget.Template.WorldClock.Name", "CustomWidget.Template.WorldClock.Description", string.Empty, TemplateGalleryCategory.Tools),
             (CustomWidgetTemplates.DevToolboxTemplateId, "🛠️", "CustomWidget.Template.DevToolbox.Name", "CustomWidget.Template.DevToolbox.Description", string.Empty, TemplateGalleryCategory.Tools),
             (CustomWidgetTemplates.SystemPulseTemplateId, "📊", "CustomWidget.Template.SystemPulse.Name", "CustomWidget.Template.SystemPulse.Description", "CustomWidget.AiWizard.Chip.Monitor.Prompt", TemplateGalleryCategory.Live),

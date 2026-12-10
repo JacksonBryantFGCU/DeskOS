@@ -687,6 +687,7 @@ internal static class StudioManifestInspector
                     CustomWidgetTemplates.WorldClockTemplateId => "🌍",
                     CustomWidgetTemplates.DevToolboxTemplateId => "🛠️",
                     CustomWidgetTemplates.CodeDeskTemplateId => "💻", // DeskOS
+                    CustomWidgetTemplates.LoopsTemplateId => "🔁", // DeskOS
                     CustomWidgetTemplates.AgentHudTemplateId => "🤖",
                     CustomWidgetTemplates.HydrationStarterId => "💧",
                     CustomWidgetTemplates.AiInboxStarterId => "⚡",

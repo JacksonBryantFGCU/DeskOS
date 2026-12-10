@@ -24,7 +24,7 @@ public sealed class CustomWidgetOfficialTemplateCleanlinessTests
     {
         IReadOnlyList<string> ids = CustomWidgetTemplates.BuiltInTemplateIds;
         Assert.Equal(15, ids.Count);
-        Assert.Equal(15, CustomWidgetTemplates.Presets.Count);
+        Assert.Equal(16, CustomWidgetTemplates.Presets.Count);
 
         Assert.Equal(
             ids.OrderBy(static x => x, StringComparer.Ordinal),
@@ -744,7 +744,7 @@ public sealed class CustomWidgetOfficialTemplateCleanlinessTests
     [Fact]
     public void AllFourteenOfficialTemplates_ValidateCleanlyWithDryRunAndNeverExportDeadOnSettingsChangedHook()
     {
-        Assert.Equal(15, CustomWidgetTemplates.BuiltInTemplateIds.Count);
+        Assert.Equal(16, CustomWidgetTemplates.BuiltInTemplateIds.Count);
         foreach (string id in CustomWidgetTemplates.BuiltInTemplateIds)
         {
             CustomWidgetTemplateBundle bundle = CustomWidgetTemplates.GetTemplateBundle(id);

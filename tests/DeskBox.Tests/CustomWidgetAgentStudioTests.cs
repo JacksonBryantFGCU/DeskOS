@@ -15,7 +15,7 @@ public sealed class CustomWidgetAgentStudioTests
     [Fact]
     public void StudioStarters_And_ManifestJsonSchema_AreAllValidWithoutDiagnostics()
     {
-        Assert.Equal(15, CustomWidgetTemplates.Presets.Count);
+        Assert.Equal(16, CustomWidgetTemplates.Presets.Count);
         Assert.Contains(CustomWidgetTemplates.Presets, p => p.Id == CustomWidgetTemplates.AiInboxStarterId);
         Assert.Contains(CustomWidgetTemplates.Presets, p => p.Id == CustomWidgetTemplates.HydrationStarterId);
         Assert.Contains(CustomWidgetTemplates.Presets, p => p.Id == CustomWidgetTemplates.NewsRssStarterId);
@@ -1474,7 +1474,7 @@ public sealed class CustomWidgetAgentStudioTests
     [Fact]
     public void AllThirteenOfficialTemplatesAndStarters_ParseCleanly_And_RenderLocalizedCopyInChineseAndEnglish()
     {
-        Assert.Equal(15, CustomWidgetTemplates.BuiltInTemplateIds.Count);
+        Assert.Equal(16, CustomWidgetTemplates.BuiltInTemplateIds.Count);
 
         foreach (string templateId in CustomWidgetTemplates.BuiltInTemplateIds)
         {

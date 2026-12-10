@@ -24,9 +24,10 @@ public sealed class CustomWidgetTests
     [InlineData(CustomWidgetTemplates.WeatherDeskTemplateId)]
     [InlineData(CustomWidgetTemplates.TodoAgendaTemplateId)]
     [InlineData(CustomWidgetTemplates.CodeDeskTemplateId)]
+    [InlineData(CustomWidgetTemplates.LoopsTemplateId)]
     public void BuiltInPresetTemplates_ParseWithoutErrors(string templateId)
     {
-        Assert.Equal(15, CustomWidgetTemplates.BuiltInTemplateIds.Count);
+        Assert.Equal(16, CustomWidgetTemplates.BuiltInTemplateIds.Count);
         CustomWidgetTemplateBundle bundle = CustomWidgetTemplates.GetTemplateBundle(templateId);
         Assert.DoesNotContain("\"i18n\"", bundle.ManifestJson, StringComparison.Ordinal);
         Assert.Equal(13, bundle.Locales.Locales.Count);
@@ -968,6 +969,7 @@ public sealed class CustomWidgetTests
                 CustomWidgetTemplates.AiPulseTemplateId,
                 CustomWidgetTemplates.WorldClockTemplateId,
                 CustomWidgetTemplates.CodeDeskTemplateId,
+                CustomWidgetTemplates.LoopsTemplateId,
                 CustomWidgetTemplates.DevToolboxTemplateId,
                 CustomWidgetTemplates.FocusDialTemplateId,
                 CustomWidgetTemplates.SnippetGridTemplateId,
