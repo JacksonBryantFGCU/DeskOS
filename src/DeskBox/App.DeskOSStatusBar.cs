@@ -329,6 +329,37 @@ public partial class App
     /// <summary>Set for this session after an update; the bar shows it in the corner until dismissed.</summary>
     private string? _deskOSNewVersion;
 
+    /// <summary>
+    /// After an update: no release-notes window. The status bar shows the new version number in its
+    /// corner (click it for the notes); without the bar, one quiet toast says it instead.
+    /// </summary>
+    private void NoteDeskOSUpdated(string version)
+    {
+        _deskOSNewVersion = version;
+        if (!_deskOSBarPrefs.Enabled)
+        {
+            EnsureDeskOSCommandRunner();
+            DeskOSCommandRunner.Notify?.Invoke(DeskOSFormat(LocalizationService.T("DeskOS.Bar.UpdatedTo"), version), false);
+        }
+
+        Log($"[Update] Updated to {version}; shown as the status bar version badge");
+    }
+
+    /// <summary>Remembers this version, saved right away when it changed so a quick restart doesn't see it as new again.</summary>
+    private void SaveDeskOSLastRunVersion(string version)
+    {
+        bool changed = !string.Equals(SettingsService.Settings.LastRunVersion, version, StringComparison.Ordinal);
+        SettingsService.Settings.LastRunVersion = version;
+        if (changed)
+        {
+            _ = SettingsService.SaveAsync(notifySubscribers: false);
+        }
+        else
+        {
+            SettingsService.SaveDebounced(notifySubscribers: false);
+        }
+    }
+
     private static async Task<DeskOSDevStatus.GitStatus?> ReadDeskOSGitAsync(string folder)
     {
         string git = DeskOSCommandRunner.FindOnPath("git.exe") ?? "git";
