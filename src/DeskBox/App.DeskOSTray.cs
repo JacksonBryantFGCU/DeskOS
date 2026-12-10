@@ -19,8 +19,10 @@ public partial class App
 
     private void StartDeskOSBoard()
     {
+        ApplyDeskOSShortcutLayout();
         if (WidgetManager is { } manager)
         {
+            WireDeskOSShortcuts(manager);
             manager.DeskOSDrawerTheme = () => ThemeService?.EffectiveTheme ?? Microsoft.UI.Xaml.ElementTheme.Dark;
             manager.DeskOSCreateWidgetFromIdea = idea => ShowCustomWidgetStudio(widgetId: null, initialIdea: idea, autoStartGeneration: true);
             manager.StartDeskOSBoard(UiDispatcherQueue);

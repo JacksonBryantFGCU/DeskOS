@@ -65,6 +65,27 @@ public sealed partial class WidgetManager
         }
     }
 
+    /// <summary>The widgets the drawer can add, for the command bar's '#' prefix.</summary>
+    internal IReadOnlyList<DeskOSCommandCatalog.WidgetEntry> GetDeskOSAddableWidgets() =>
+        BuildDeskOSDrawerCatalog()
+            .Select(entry => new DeskOSCommandCatalog.WidgetEntry(entry.Key, entry.Name, entry.Description, entry.Glyph, entry.SearchText))
+            .ToList();
+
+    /// <summary>Adds a widget by drawer id ("feature:&lt;Kind&gt;" or "template:&lt;id&gt;").</summary>
+    public async Task<bool> AddDeskOSWidgetAsync(string id)
+    {
+        DeskOSWidgetDrawerWindow.DrawerEntry? entry = BuildDeskOSDrawerCatalog()
+            .FirstOrDefault(candidate => string.Equals(candidate.Key, id, StringComparison.Ordinal));
+        if (entry is null)
+        {
+            App.Log($"[DeskOS.Drawer] No widget {id}");
+            return false;
+        }
+
+        await AddFromDeskOSDrawerAsync(entry);
+        return true;
+    }
+
     private IReadOnlyList<DeskOSWidgetDrawerWindow.DrawerEntry> BuildDeskOSDrawerCatalog()
     {
         var entries = new List<DeskOSWidgetDrawerWindow.DrawerEntry>();

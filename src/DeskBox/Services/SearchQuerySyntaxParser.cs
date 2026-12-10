@@ -29,7 +29,8 @@ internal readonly record struct ParsedSearchQuery(
     string? QuickTodoText,
     string? QuickNoteText,
     bool IsQuickTodoIntent = false,
-    bool IsQuickNoteIntent = false)
+    bool IsQuickNoteIntent = false,
+    string? DeskOSFilter = null)
 {
     public bool HasScopeFilter => Scope != SearchInlineScope.None;
     public bool AllowsEmptyEffectiveQuery =>
@@ -110,6 +111,12 @@ internal static class SearchQuerySyntaxParser
     private static readonly string[] s_quickNotePrefixes =
         ["note", "notes", "jot", "n", "随记", "速记", "记"];
 
+    /// <summary>DeskOS filter for '@': only Spaces.</summary>
+    public const string DeskOSSpacesFilter = "spaces";
+
+    /// <summary>DeskOS filter for '#': widgets you can add.</summary>
+    public const string DeskOSWidgetsFilter = "widgets";
+
     public static ParsedSearchQuery Parse(string? rawQuery)
     {
         if (string.IsNullOrWhiteSpace(rawQuery))
@@ -142,6 +149,27 @@ internal static class SearchQuerySyntaxParser
                 QuickNoteText: quickNote,
                 IsQuickTodoIntent: isTodoIntent,
                 IsQuickNoteIntent: quickNoteIntent);
+        }
+
+        // DeskOS prefixes: '@' Spaces, '#' add widgets, ',' settings search.
+        if (trimmed[0] is '@' or '\uFF20' or '#' or '\uFF03' or ',' or '\uFF0C')
+        {
+            char first = trimmed[0];
+            string body = trimmed[1..].Trim();
+            (SearchInlineScope scope, string badge, string? filter) = first switch
+            {
+                '@' or '\uFF20' => (SearchInlineScope.Commands, "@", DeskOSSpacesFilter),
+                '#' or '\uFF03' => (SearchInlineScope.Widgets, "#", DeskOSWidgetsFilter),
+                _ => (SearchInlineScope.Settings, ",", (string?)null),
+            };
+            return new ParsedSearchQuery(
+                RawQuery: rawQuery,
+                EffectiveQuery: body,
+                Scope: scope,
+                ScopeBadgeText: badge,
+                QuickTodoText: null,
+                QuickNoteText: null,
+                DeskOSFilter: filter);
         }
 
         // Guard Windows drive paths such as "C:\" or "D:/" or bare "C:".
@@ -284,7 +312,10 @@ internal static class SearchQuerySyntaxParser
              (item.ActionId.StartsWith("clipboard:", StringComparison.Ordinal) ||
               item.ActionId.StartsWith("clipboard-copy:", StringComparison.Ordinal))),
         SearchInlineScope.Widgets =>
-            item.Kind == SearchResultKind.CustomWidget,
+            item.Kind == SearchResultKind.CustomWidget ||
+            (item.Kind == SearchResultKind.Action &&
+             item.ActionId is not null &&
+             item.ActionId.StartsWith("deskos:", StringComparison.Ordinal)),
         SearchInlineScope.Settings =>
             item.Kind == SearchResultKind.Action &&
             item.ActionId is not null &&

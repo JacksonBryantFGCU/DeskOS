@@ -22,6 +22,23 @@ internal sealed class DeskOSCommandProvider
     private DeskOSCommandCatalog.Sources? _cached;
     private DateTime _cachedAtUtc;
 
+    /// <summary>Lists the widgets the drawer can add, for the '#' prefix. Set by the app at startup.</summary>
+    public Func<IReadOnlyList<DeskOSCommandCatalog.WidgetEntry>>? WidgetSource { get; set; }
+
+    /// <summary>The addable widgets, or none when the app has not wired a source.</summary>
+    public IReadOnlyList<DeskOSCommandCatalog.WidgetEntry> GetWidgets()
+    {
+        try
+        {
+            return WidgetSource?.Invoke() ?? [];
+        }
+        catch (Exception ex)
+        {
+            App.Log($"[DeskOS.Cmd] Widget list failed: {ex.Message}");
+            return [];
+        }
+    }
+
     public static string ProjectsRoot
     {
         get

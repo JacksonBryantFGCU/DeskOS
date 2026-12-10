@@ -68,6 +68,24 @@ public sealed partial class WidgetManager
 
     public bool IsDeskOSDrawerHotkeyActive => _deskOSBoard?.Chrome?.DrawerHotkeyRegistered == true;
 
+    public bool IsDeskOSSettingsHotkeyActive => _deskOSBoard?.Chrome?.SettingsHotkeyRegistered == true;
+
+    public bool IsDeskOSStatusBarHotkeyActive => _deskOSBoard?.Chrome?.StatusBarHotkeyRegistered == true;
+
+    public bool IsDeskOSSpacesHotkeyActive => _deskOSBoard?.Chrome?.SpacesHotkeyRegistered == true;
+
+    /// <summary>Alt+, opens Settings. Set by the app at startup.</summary>
+    public Action? DeskOSOpenSettings { get; set; }
+
+    /// <summary>Alt+B shows or hides the status bar. Set by the app at startup.</summary>
+    public Action? DeskOSToggleStatusBar { get; set; }
+
+    /// <summary>Alt+S lists Spaces in the command bar. Set by the app at startup.</summary>
+    public Action? DeskOSOpenSpaces { get; set; }
+
+    /// <summary>Alt+L: reopen the top open loop (its chat, folder and where you stopped).</summary>
+    public Action? DeskOSResumeTopLoop { get; set; }
+
     /// <summary>Starts the board on the UI thread. Safe to call once at startup.</summary>
     public void StartDeskOSBoard(DispatcherQueue queue)
     {
@@ -87,7 +105,15 @@ public sealed partial class WidgetManager
             board.Chrome.LayoutChosen += layout => queue.TryEnqueue(() => SetDeskOSBoardLayout(layout));
             board.Chrome.WidthChosen += percent => queue.TryEnqueue(() => SetDeskOSBoardWidth(percent));
             board.Chrome.DrawerRequested += () => queue.TryEnqueue(ToggleDeskOSWidgetDrawer);
-            App.Log($"[DeskOS.Board] Started enabled={board.Enabled} hotkey={board.Chrome.HotkeyRegistered} drawerHotkey={board.Chrome.DrawerHotkeyRegistered}");
+            board.Chrome.SettingsRequested += () => queue.TryEnqueue(() => DeskOSOpenSettings?.Invoke());
+            board.Chrome.StatusBarRequested += () => queue.TryEnqueue(() => DeskOSToggleStatusBar?.Invoke());
+            board.Chrome.SpacesRequested += () => queue.TryEnqueue(() => DeskOSOpenSpaces?.Invoke());
+            board.Chrome.LoopsRequested += () => queue.TryEnqueue(() => DeskOSResumeTopLoop?.Invoke());
+            App.Log(
+                $"[DeskOS.Board] Started enabled={board.Enabled} hotkey={board.Chrome.HotkeyRegistered} " +
+                $"drawerHotkey={board.Chrome.DrawerHotkeyRegistered} settingsHotkey={board.Chrome.SettingsHotkeyRegistered} " +
+                $"statusBarHotkey={board.Chrome.StatusBarHotkeyRegistered} spacesHotkey={board.Chrome.SpacesHotkeyRegistered} " +
+                $"loopsHotkey={board.Chrome.LoopsHotkeyRegistered}");
         }
         catch (Exception ex)
         {

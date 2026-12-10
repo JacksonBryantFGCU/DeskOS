@@ -18,7 +18,49 @@ internal static partial class DeskOSDevStatus
 
     public sealed record CiRun(string Status, string? Conclusion, string Workflow, string? Url);
 
-    public sealed record GitHubStatus(string Repo, int OpenPullRequests, CiRun? LatestRun);
+    /// <summary>
+    /// Open pull requests and the latest CI run. <paramref name="CheckedAtUtc"/> is when gh last
+    /// answered; <paramref name="Stale"/> marks a result kept from an earlier check because gh failed.
+    /// </summary>
+    public sealed record GitHubStatus(string Repo, int OpenPullRequests, CiRun? LatestRun, DateTime CheckedAtUtc = default, bool Stale = false);
+
+    /// <summary>
+    /// Merges a new GitHub check into the last one for the same folder: a failed check keeps the
+    /// previous result marked stale instead of blanking the segment.
+    /// </summary>
+    public static GitHubStatus? MergeGitHub(GitHubStatus? previous, GitHubStatus? current, bool failed) =>
+        !failed ? current
+        : previous is null ? null
+        : previous with { Stale = true };
+
+    /// <summary>
+    /// A cheap stamp of a repository's .git folder (HEAD, index, refs) so git status only runs
+    /// again after a commit, stage, checkout or fetch. Null when the folder can't be read.
+    /// </summary>
+    public static string? GitStamp(string projectFolder)
+    {
+        try
+        {
+            string gitDir = System.IO.Path.Combine(projectFolder, ".git");
+            if (!System.IO.Directory.Exists(gitDir))
+            {
+                return null;
+            }
+
+            var parts = new System.Text.StringBuilder();
+            foreach (string name in new[] { "HEAD", "index", "FETCH_HEAD", "ORIG_HEAD", "packed-refs" })
+            {
+                string path = System.IO.Path.Combine(gitDir, name);
+                parts.Append(System.IO.File.Exists(path) ? System.IO.File.GetLastWriteTimeUtc(path).Ticks : 0).Append('|');
+            }
+
+            return parts.ToString();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     public enum ClaudeState
     {

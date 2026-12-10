@@ -34,6 +34,7 @@ internal static partial class DeskOSCommandCatalog
     public const string KindSpaceSaveHint = "space-save-hint";
     public const string KindSpacesFolder = "spaces-folder";
     public const string KindStatusBar = "status-bar";
+    public const string KindAddWidget = "add-widget";
 
     public static readonly string[] NewAppTemplates = ["vite", "fullstack", "next"];
 
@@ -52,6 +53,9 @@ internal static partial class DeskOSCommandCatalog
     public sealed record ScriptHeader(string? Title, string? Description, bool UseTerminal);
 
     public sealed record SpaceEntry(string Name, string Path, string Description);
+
+    /// <summary>A widget the drawer can add: id is "feature:&lt;Kind&gt;" or "template:&lt;id&gt;".</summary>
+    public sealed record WidgetEntry(string Id, string Title, string Description, string Glyph, string Keywords);
 
     public sealed record Sources(
         IReadOnlyList<Project> Projects,
@@ -169,6 +173,56 @@ internal static partial class DeskOSCommandCatalog
                     "git pull update sync project " + project.Name,
                     false));
             }
+        }
+
+        return commands;
+    }
+
+    /// <summary>True for the commands the '@' prefix lists: Spaces and their helpers.</summary>
+    public static bool IsSpaceCommand(Command command) =>
+        TryParseActionId(command.ActionId, out string kind, out _) &&
+        kind is KindSpaceOpen or KindSpaceEdit or KindSpaceSaveHint or KindSpacesFolder;
+
+    /// <summary>The commands for the '@' prefix: Spaces first, then save and folder helpers.</summary>
+    public static List<Command> BuildSpaces(Sources sources, Func<string, string> t) =>
+        Build(sources, t)
+            .Where(IsSpaceCommand)
+            .OrderBy(command => command.ActionId.StartsWith(ActionId(KindSpaceOpen) + ":", StringComparison.Ordinal) ? 0 : 1)
+            .ToList();
+
+    /// <summary>"@save Work" or "@new Work" saves the current windows as a Space.</summary>
+    public static bool TryParseSpaceShortSave(string? body, out string name)
+    {
+        name = string.Empty;
+        string text = (body ?? string.Empty).Trim();
+        foreach (string verb in new[] { "save ", "new ", "create " })
+        {
+            if (text.StartsWith(verb, StringComparison.OrdinalIgnoreCase))
+            {
+                name = text[verb.Length..].Trim();
+                return name.Length > 0;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The commands for the '#' prefix: the drawer, then one "Add" command per widget.</summary>
+    public static List<Command> BuildWidgets(IReadOnlyList<WidgetEntry> widgets, Func<string, string> t)
+    {
+        var commands = new List<Command>
+        {
+            new(ActionId(KindDrawer), t("DeskOS.Cmd.AddWidgets"), t("DeskOS.Cmd.AddWidgetsHint"), "\uE710", "widget drawer add new all", true),
+        };
+        foreach (WidgetEntry widget in widgets)
+        {
+            commands.Add(new Command(
+                ActionId(KindAddWidget, widget.Id),
+                Format(t("DeskOS.Cmd.AddWidget"), widget.Title),
+                widget.Description,
+                string.IsNullOrEmpty(widget.Glyph) ? "\uE710" : widget.Glyph,
+                "add widget " + widget.Title + " " + widget.Keywords,
+                true));
         }
 
         return commands;

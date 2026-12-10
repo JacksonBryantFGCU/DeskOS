@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using DeskBox.Platform;
 using DeskBox.Services;
+using DeskBox.Views;
 
 namespace DeskBox;
 
@@ -34,15 +35,29 @@ public partial class App
             Log($"[DeskOS.Spaces] Opening '{space.Name}' apps={space.Apps.Count} commands={space.Commands.Count} board={(space.Board is null ? "-" : space.Board.Widgets.Count.ToString())}");
             DeskOSCommandRunner.Notify?.Invoke(DeskOSFormat(LocalizationService.T("DeskOS.Space.Opening"), space.Name), true);
 
+            string? hiddenNote = null;
             if (space.Board is { } board && WidgetManager is { } manager)
             {
-                await manager.ApplyDeskOSSpaceBoardAsync(board.Widgets, board.Layout);
+                WidgetManager.DeskOSSpaceBoardResult boardResult =
+                    await manager.ApplyDeskOSSpaceBoardAsync(board.Widgets, board.Layout, board.HideOthers);
+                if (boardResult.Hidden.Count > 0)
+                {
+                    // Say what went away, and how to keep it, so hidden widgets never look lost.
+                    string names = string.Join(", ", boardResult.Hidden.Take(4)) +
+                                   (boardResult.Hidden.Count > 4 ? $" +{boardResult.Hidden.Count - 4}" : string.Empty);
+                    hiddenNote = DeskOSFormat(LocalizationService.T("DeskOS.Space.HidWidgets"), boardResult.Hidden.Count, names);
+                }
             }
 
             (int placed, int total) = await Task.Run(() => OpenDeskOSSpaceWindowsAsync(space));
             string message = total == 0
                 ? DeskOSFormat(LocalizationService.T("DeskOS.Space.OpenedNoApps"), space.Name)
                 : DeskOSFormat(LocalizationService.T("DeskOS.Space.Opened"), space.Name, placed, total);
+            if (hiddenNote is not null)
+            {
+                message += "\n" + hiddenNote;
+            }
+
             DeskOSCommandRunner.Notify?.Invoke(message, placed == total);
         }
         catch (Exception ex)
@@ -175,7 +190,10 @@ public partial class App
     private static List<DeskOSSpace.WindowInfo> ToInfo(IEnumerable<DeskOSWindowArranger.AppWindow> windows) =>
         windows.Select(w => new DeskOSSpace.WindowInfo(w.Handle, w.Process, w.Title)).ToList();
 
-    /// <summary>Saves the windows that are open now (not minimized), and the board, as a Space.</summary>
+    /// <summary>
+    /// Saves the windows that are open now (not minimized), and the board, as a Space. A picker
+    /// lists them first so you can leave out a stray window or the widgets.
+    /// </summary>
     private async Task SaveDeskOSSpaceAsync(string name)
     {
         try
@@ -189,14 +207,38 @@ public partial class App
                 widgets = await RunOnUiDispatcherAsync(() => manager.CaptureDeskOSSpaceBoard(out layout));
             }
 
-            DeskOSSpace.Space space = await Task.Run(() => CaptureDeskOSSpace(name, widgets, layout));
+            List<(DeskOSWindowArranger.AppWindow Window, string AppName)> windows = await Task.Run(() =>
+                DeskOSWindowArranger.ListAppWindows(includeMinimized: false)
+                    .Select(window => (window, FriendlyAppName(window)))
+                    .ToList());
+
+            var items = windows.Select(w => new DeskOSSpacePickerWindow.Item(w.AppName, w.Window.Title)).ToList();
+            DeskOSWindowArranger.Rect work = DeskOSWindowArranger.PrimaryWorkArea();
+            Task<DeskOSSpacePickerWindow.Choice?> pick = await RunOnUiDispatcherAsync(() => DeskOSSpacePickerWindow.PickAsync(
+                LocalizationService,
+                ThemeService?.EffectiveTheme ?? Microsoft.UI.Xaml.ElementTheme.Dark,
+                name,
+                items,
+                widgets.Count,
+                new global::Windows.Graphics.RectInt32(work.X, work.Y, work.Width, work.Height),
+                Win32Helper.GetDpiScaleForPoint(work.X + (work.Width / 2), work.Y + (work.Height / 2))));
+            DeskOSSpacePickerWindow.Choice? choice = await pick;
+            if (choice is null)
+            {
+                Log($"[DeskOS.Spaces] Save '{name}' cancelled");
+                return;
+            }
+
+            var chosen = choice.Windows.Select(i => windows[i]).ToList();
+            List<string> keptWidgets = choice.IncludeWidgets ? widgets : [];
+            DeskOSSpace.Space space = await Task.Run(() => CaptureDeskOSSpace(name, chosen, keptWidgets, layout));
             string path = DeskOSCommandProvider.SpacePath(name);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllTextAsync(path, DeskOSSpace.ToJson(space));
             DeskOSCommandProvider.Shared.Invalidate();
             Log($"[DeskOS.Spaces] Saved '{name}' to {path}: {DeskOSSpace.Describe(space)}");
             DeskOSCommandRunner.Notify?.Invoke(
-                DeskOSFormat(LocalizationService.T("DeskOS.Space.Saved"), space.Name, space.Apps.Count, widgets.Count),
+                DeskOSFormat(LocalizationService.T("DeskOS.Space.Saved"), space.Name, space.Apps.Count, keptWidgets.Count),
                 true);
         }
         catch (Exception ex)
@@ -206,22 +248,28 @@ public partial class App
         }
     }
 
-    private static DeskOSSpace.Space CaptureDeskOSSpace(string name, List<string> widgets, string? layout)
+    private static DeskOSSpace.Space CaptureDeskOSSpace(
+        string name,
+        List<(DeskOSWindowArranger.AppWindow Window, string AppName)> windows,
+        List<string> widgets,
+        string? layout)
     {
-        List<DeskOSWindowArranger.AppWindow> windows = DeskOSWindowArranger.ListAppWindows(includeMinimized: false);
         var projects = DeskOSCommandProvider.Shared.GetSources().Projects.Select(p => (p.Name, p.Path)).ToList();
-        string? folder = DeskOSSpace.GuessFolder(name, windows.Select(w => w.Title), projects);
+        string? folder = DeskOSSpace.GuessFolder(name, windows.Select(w => w.Window.Title), projects);
 
         var apps = new List<DeskOSSpace.App>();
         // Bottom of the z-order first, so the window you were using ends up placed last.
-        foreach (DeskOSWindowArranger.AppWindow window in Enumerable.Reverse(windows))
+        foreach ((DeskOSWindowArranger.AppWindow window, string appName) in Enumerable.Reverse(windows))
         {
             var work = new DeskOSSpace.Box(window.MonitorWorkArea.X, window.MonitorWorkArea.Y, window.MonitorWorkArea.Width, window.MonitorWorkArea.Height);
             DeskOSSpace.Zone zone = window.Maximized
                 ? new DeskOSSpace.Zone(0, 0, 1, 1)
                 : DeskOSSpace.ToZone(new DeskOSSpace.Box(window.Frame.X, window.Frame.Y, window.Frame.Width, window.Frame.Height), work);
+            string? aumid = DeskOSSpace.IsStoreAppPath(window.ExePath)
+                ? DeskOSWindowArranger.GetAppUserModelId(window.ProcessId)
+                : null;
             apps.Add(new DeskOSSpace.App(
-                FriendlyAppName(window),
+                appName,
                 window.Process,
                 window.ExePath,
                 Launch: null,
@@ -229,7 +277,8 @@ public partial class App
                 TitleContains: null,
                 zone,
                 work,
-                window.Maximized));
+                window.Maximized,
+                aumid));
         }
 
         List<DeskOSSpace.Command> commands = folder is null

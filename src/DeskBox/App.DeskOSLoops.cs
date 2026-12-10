@@ -109,6 +109,20 @@ public partial class App
         }
     }
 
+    /// <summary>Alt+L: reopens the top-ranked open loop, or says there's nothing open.</summary>
+    private void ResumeTopDeskOSLoop()
+    {
+        DeskOSLoops.Loop? top = RefreshDeskOSLoops(DateOnly.FromDateTime(DateTime.Now)).FirstOrDefault();
+        if (top is null)
+        {
+            DeskOSCommandRunner.Notify?.Invoke(LocalizationService.T("DeskOS.Loops.NoneOpen"), false);
+            return;
+        }
+
+        Log($"[DeskOS.Loops] Alt+L resume: {top.Id}");
+        ResumeDeskOSLoop(top);
+    }
+
     /// <summary>Opens what the loop's resume note lists: folders in VS Code, links in the browser.</summary>
     private void ResumeDeskOSLoop(DeskOSLoops.Loop loop)
     {

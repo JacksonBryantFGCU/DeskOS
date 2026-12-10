@@ -58,6 +58,18 @@ public partial class App
 
                 break;
 
+            case DeskOSCommandCatalog.KindAddWidget:
+                if (WidgetManager is { } widgetManager)
+                {
+                    await Task.Delay(120);
+                    if (!await widgetManager.AddDeskOSWidgetAsync(argument))
+                    {
+                        widgetManager.ToggleDeskOSWidgetDrawer();
+                    }
+                }
+
+                break;
+
             case DeskOSCommandCatalog.KindStatusBar:
                 ToggleDeskOSStatusBar();
                 break;

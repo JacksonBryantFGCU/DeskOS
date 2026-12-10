@@ -124,6 +124,13 @@ public sealed partial class SearchPopupWindow
             return false;
         }
 
+        // DeskOS one-character prefixes ('@' Spaces, '#' widgets, ',' settings) stay as typed
+        // so the query keeps its DeskOS filter.
+        if (parsed.DeskOSFilter is not null || parsed.ScopeBadgeText == ",")
+        {
+            return false;
+        }
+
         // Single-char prefixes ("f:", "t:", "n:", ">") require a trailing space so typing
         // Windows drive paths like "F:\Projects" never misfires on the colon keystroke.
         bool isMultiCharPrefix = parsed.ScopeBadgeText.Length >= 3;
@@ -1226,6 +1233,14 @@ public sealed partial class SearchPopupWindow
             string.IsNullOrEmpty(SearchTextBox.Text))
         {
             ExitLatchedScope();
+            return true;
+        }
+
+        // Ctrl+, opens Settings (DeskOS).
+        if (ctrl && !alt && !shift && e.Key == (VirtualKey)0xBC)
+        {
+            HidePopup();
+            ActionRequested?.Invoke(this, "open-settings");
             return true;
         }
 

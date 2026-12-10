@@ -38,6 +38,11 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
     private const uint ModNoRepeat = 0x4000;
     private const int HotkeyId = 0x0D05;
     private const int DrawerHotkeyId = 0x0D06;
+    private const int SettingsHotkeyId = 0x0D07;
+    private const int StatusBarHotkeyId = 0x0D08;
+    private const int SpacesHotkeyId = 0x0D09;
+    private const int LoopsHotkeyId = 0x0D0A;
+    private const uint ModShift = 0x0004;
     private const uint ModAlt = 0x0001;
     private const int IdcHand = 32649;
     private const uint UlwAlpha = 0x00000002;
@@ -102,6 +107,11 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
             s_byWindow[_tab] = this;
             HotkeyRegistered = Win32Helper.RegisterHotKey(_tab, HotkeyId, ModWin | ModNoRepeat, 0xC0 /* ` (VK_OEM_3) */);
             DrawerHotkeyRegistered = Win32Helper.RegisterHotKey(_tab, DrawerHotkeyId, ModAlt | ModNoRepeat, 0x41 /* A */);
+            SettingsHotkeyRegistered = Win32Helper.RegisterHotKey(_tab, SettingsHotkeyId, ModAlt | ModNoRepeat, 0xBC /* , (VK_OEM_COMMA) */);
+            StatusBarHotkeyRegistered = Win32Helper.RegisterHotKey(_tab, StatusBarHotkeyId, ModAlt | ModNoRepeat, 0x42 /* B */);
+            // Alt+Shift+S, not Alt+S: a global Alt+S swallows Outlook's Send and Word's References tab.
+            SpacesHotkeyRegistered = Win32Helper.RegisterHotKey(_tab, SpacesHotkeyId, ModAlt | ModShift | ModNoRepeat, 0x53 /* S */);
+            LoopsHotkeyRegistered = Win32Helper.RegisterHotKey(_tab, LoopsHotkeyId, ModAlt | ModNoRepeat, 0x4C /* L */);
         }
     }
 
@@ -121,6 +131,30 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
 
     /// <summary>Alt+A, which opens the widget drawer.</summary>
     public bool DrawerHotkeyRegistered { get; }
+
+    /// <summary>True when Alt+, (open Settings) is registered.</summary>
+    public bool SettingsHotkeyRegistered { get; }
+
+    /// <summary>True when Alt+B (show or hide the status bar) is registered.</summary>
+    public bool StatusBarHotkeyRegistered { get; }
+
+    /// <summary>True when Alt+Shift+S (list Spaces) is registered.</summary>
+    public bool SpacesHotkeyRegistered { get; }
+
+    /// <summary>True when Alt+L (pick up the top open loop) is registered.</summary>
+    public bool LoopsHotkeyRegistered { get; }
+
+    /// <summary>Raised when Alt+, is pressed.</summary>
+    public event Action? SettingsRequested;
+
+    /// <summary>Raised when Alt+B is pressed.</summary>
+    public event Action? StatusBarRequested;
+
+    /// <summary>Raised when Alt+Shift+S is pressed.</summary>
+    public event Action? SpacesRequested;
+
+    /// <summary>Raised when Alt+L is pressed.</summary>
+    public event Action? LoopsRequested;
 
     /// <summary>Raised when Alt+A is pressed.</summary>
     public event Action? DrawerRequested;
@@ -294,6 +328,10 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
         {
             _ = Win32Helper.UnregisterHotKey(_tab, HotkeyId);
             _ = Win32Helper.UnregisterHotKey(_tab, DrawerHotkeyId);
+            _ = Win32Helper.UnregisterHotKey(_tab, SettingsHotkeyId);
+            _ = Win32Helper.UnregisterHotKey(_tab, StatusBarHotkeyId);
+            _ = Win32Helper.UnregisterHotKey(_tab, SpacesHotkeyId);
+            _ = Win32Helper.UnregisterHotKey(_tab, LoopsHotkeyId);
         }
 
         foreach (IntPtr hwnd in new[] { _panel, _tab, _picker, _scrim })
@@ -530,6 +568,18 @@ internal sealed unsafe partial class DeskOSBoardWindows : IDisposable
                         return IntPtr.Zero;
                     case WmHotkey when (int)(ulong)wParam == DrawerHotkeyId:
                         owner.DrawerRequested?.Invoke();
+                        return IntPtr.Zero;
+                    case WmHotkey when (int)(ulong)wParam == SettingsHotkeyId:
+                        owner.SettingsRequested?.Invoke();
+                        return IntPtr.Zero;
+                    case WmHotkey when (int)(ulong)wParam == StatusBarHotkeyId:
+                        owner.StatusBarRequested?.Invoke();
+                        return IntPtr.Zero;
+                    case WmHotkey when (int)(ulong)wParam == SpacesHotkeyId:
+                        owner.SpacesRequested?.Invoke();
+                        return IntPtr.Zero;
+                    case WmHotkey when (int)(ulong)wParam == LoopsHotkeyId:
+                        owner.LoopsRequested?.Invoke();
                         return IntPtr.Zero;
                     case WmDestroy:
                         s_byWindow.TryRemove(hWnd, out _);

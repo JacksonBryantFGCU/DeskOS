@@ -124,6 +124,43 @@ internal static unsafe class DeskOSWindowArranger
         return new AppWindow(hwnd, pid, exe, process, title, frame, GetWorkArea(hwnd), IsZoomed(hwnd) != 0, minimized);
     }
 
+    /// <summary>
+    /// The AppUserModelID of a packaged app's process (Store apps such as Windows Terminal or
+    /// WhatsApp), so a Space can start it again from shell:AppsFolder. Null for ordinary apps.
+    /// </summary>
+    public static string? GetAppUserModelId(uint processId)
+    {
+        IntPtr process = OpenProcess(ProcessQueryLimitedInformation, 0, processId);
+        if (process == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        try
+        {
+            uint length = 0;
+            int status = GetApplicationUserModelId(process, &length, null);
+            if (status != ErrorInsufficientBuffer || length == 0 || length > 512)
+            {
+                return null;
+            }
+
+            char* buffer = stackalloc char[(int)length];
+            status = GetApplicationUserModelId(process, &length, buffer);
+            if (status != 0)
+            {
+                return null;
+            }
+
+            string id = new string(buffer, 0, (int)Math.Max(0, length - 1));
+            return id.Length == 0 ? null : id;
+        }
+        finally
+        {
+            _ = CloseHandle(process);
+        }
+    }
+
     /// <summary>Puts a window's visible frame at <paramref name="target"/>, or maximizes it.</summary>
     public static bool Place(IntPtr hwnd, Rect target, bool maximize)
     {
@@ -236,6 +273,18 @@ internal static unsafe class DeskOSWindowArranger
         public RECT rcWork;
         public uint dwFlags;
     }
+
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+    private const int ErrorInsufficientBuffer = 122;
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern IntPtr OpenProcess(uint dwDesiredAccess, int bInheritHandle, uint dwProcessId);
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern int CloseHandle(IntPtr hObject);
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern int GetApplicationUserModelId(IntPtr hProcess, uint* applicationUserModelIdLength, char* applicationUserModelId);
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
