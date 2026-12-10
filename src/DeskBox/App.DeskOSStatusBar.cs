@@ -114,8 +114,10 @@ public partial class App
                     DeskOSCommandRunner.Notify?.Invoke(LocalizationService.T("DeskOS.Bar.HiddenHint"), true);
                 },
                 version => OpenAppReleaseNotesWindow(version),
-                () => _deskOSNewVersion = null);
-            _deskOSBar = new DeskOSStatusBarWindow(actions, _deskOSBarPrefs.Look);
+                () => _deskOSNewVersion = null,
+                ToggleDeskOSBarMatch,
+                () => _deskOSBarPrefs.MatchApp);
+            _deskOSBar = new DeskOSStatusBarWindow(actions, _deskOSBarPrefs.Look, _deskOSBarPrefs.MatchApp);
             _deskOSBar.Dock();
             _deskOSBar.Show(new DeskOSStatusBarWindow.Model(
                 new DeskOSDevStatus.Snapshot(null, null, null, [], null, null),
@@ -537,6 +539,9 @@ public partial class App
         public bool Enabled = true;
         public DeskOSGlassBackdrop.Look Look = DeskOSGlassBackdrop.Look.Glass;
         public bool Island = true;
+
+        /// <summary>Take the color of the app under the bar; glass over the desktop. On by default.</summary>
+        public bool MatchApp = true;
     }
 
     private DeskOSBarPrefs? _deskOSBarPrefsCache;
@@ -574,6 +579,9 @@ public partial class App
                     case "island":
                         prefs.Island = !string.Equals(parts[1], "false", StringComparison.OrdinalIgnoreCase);
                         break;
+                    case "match":
+                        prefs.MatchApp = !string.Equals(parts[1], "false", StringComparison.OrdinalIgnoreCase);
+                        break;
                 }
             }
         }
@@ -591,7 +599,7 @@ public partial class App
             DeskOSBarPrefs p = _deskOSBarPrefs;
             File.WriteAllText(
                 DeskOSStatusBarStatePath(),
-                $"enabled={(p.Enabled ? "true" : "false")}\nlook={p.Look.ToString().ToLowerInvariant()}\nisland={(p.Island ? "true" : "false")}\n");
+                $"enabled={(p.Enabled ? "true" : "false")}\nlook={p.Look.ToString().ToLowerInvariant()}\nisland={(p.Island ? "true" : "false")}\nmatch={(p.MatchApp ? "true" : "false")}\n");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -605,6 +613,13 @@ public partial class App
     {
         _deskOSBarPrefs.Enabled = enabled;
         WriteDeskOSBarPrefs();
+    }
+
+    private void ToggleDeskOSBarMatch()
+    {
+        _deskOSBarPrefs.MatchApp = !_deskOSBarPrefs.MatchApp;
+        WriteDeskOSBarPrefs();
+        _deskOSBar?.SetMatchApp(_deskOSBarPrefs.MatchApp);
     }
 
     private void SetDeskOSBarLook(DeskOSGlassBackdrop.Look look)

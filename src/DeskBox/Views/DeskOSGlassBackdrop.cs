@@ -66,5 +66,9 @@ internal sealed class DeskOSGlassBackdrop : IDisposable
 
     public void SetLook(Look look) => _root.Background = new SolidColorBrush(Tint(look));
 
+    /// <summary>Paints the bar in an app's own color (0xRRGGBB), nearly opaque so it blends into the app.</summary>
+    public void SetMatchedColor(uint rgb) =>
+        _root.Background = new SolidColorBrush(Color.FromArgb(0xF5, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+
     public void Dispose() => _windowBackdrop.Dispose();
 }

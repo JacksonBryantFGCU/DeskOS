@@ -2,6 +2,7 @@ using DeskBox.Helpers;
 using DeskBox.Platform;
 using DeskBox.Services;
 using Microsoft.UI;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -34,6 +35,10 @@ internal sealed partial class DeskOSStatusBarWindow : Window
     private bool _activatedOnce;
     private DeskOSAppBar.Bounds _monitor;
     private int _heightPx;
+    private DeskOSGlassBackdrop.Look _look;
+    private bool _matchApp;
+    private DispatcherQueueTimer? _matchTimer;
+    private DeskOSBarMatch.Result _matched;
 
     /// <summary>What the bar's menus do, supplied by the app.</summary>
     internal sealed record Actions(
@@ -54,7 +59,9 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         Func<bool> IslandEnabled,
         Action Hide,
         Action<string> OpenReleaseNotes,
-        Action DismissNewVersion);
+        Action DismissNewVersion,
+        Action ToggleMatchApp,
+        Func<bool> MatchAppEnabled);
 
 
     /// <summary>Everything the bar shows.</summary>
@@ -70,9 +77,10 @@ internal sealed partial class DeskOSStatusBarWindow : Window
     /// <summary>Width kept free in the middle of the bar for the island's idle pill.</summary>
     public const double IslandGapDip = 300;
 
-    public DeskOSStatusBarWindow(Actions actions, DeskOSGlassBackdrop.Look look)
+    public DeskOSStatusBarWindow(Actions actions, DeskOSGlassBackdrop.Look look, bool matchApp = true)
     {
         _actions = actions;
+        _look = look;
         Title = "DeskOS Status Bar";
         WindowHandle = WindowNative.GetWindowHandle(this);
         _appWindow = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(WindowHandle));
@@ -104,14 +112,81 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         _glass = new DeskOSGlassBackdrop(this, WindowHandle, outer, look);
         _outer = outer;
         Content = _outer;
-        Closed += (_, _) => _glass.Dispose();
+        Closed += (_, _) =>
+        {
+            _matchTimer?.Stop();
+            _glass.Dispose();
+        };
+        SetMatchApp(matchApp);
         Win32Helper.SetWindowTheme(WindowHandle, true);
     }
 
     internal IntPtr WindowHandle { get; }
 
-    /// <summary>Glass (default), Clear or Solid.</summary>
-    public void ApplyLook(DeskOSGlassBackdrop.Look look) => _glass.SetLook(look);
+    /// <summary>Glass (default), Clear or Solid: the look over the desktop.</summary>
+    public void ApplyLook(DeskOSGlassBackdrop.Look look)
+    {
+        _look = look;
+        if (!_matched.OverApp)
+        {
+            _glass.SetLook(look);
+        }
+    }
+
+    /// <summary>On: the bar takes the color of the app right under it, and goes back to glass over the desktop.</summary>
+    public void SetMatchApp(bool on)
+    {
+        _matchApp = on;
+        if (on)
+        {
+            _matchTimer ??= CreateMatchTimer();
+            _matchTimer.Start();
+            MatchTick();
+        }
+        else
+        {
+            _matchTimer?.Stop();
+            ShowMatch(default);
+        }
+    }
+
+    private DispatcherQueueTimer CreateMatchTimer()
+    {
+        DispatcherQueueTimer timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(400);
+        timer.Tick += (_, _) => MatchTick();
+        return timer;
+    }
+
+    private void MatchTick()
+    {
+        if (!_matchApp || _hiddenForFullScreen || _heightPx <= 0 || _monitor.Width <= 0)
+        {
+            return;
+        }
+
+        DeskOSBarMatch.Result result = DeskOSBarMatch.Sample(_monitor.X, _monitor.Width, _monitor.Y + _heightPx);
+        if (result != _matched)
+        {
+            ShowMatch(result);
+        }
+    }
+
+    private void ShowMatch(DeskOSBarMatch.Result result)
+    {
+        _matched = result;
+        ElementTheme theme = result.OverApp && result.Light ? ElementTheme.Light : ElementTheme.Dark;
+        _outer.RequestedTheme = theme;
+        _root.RequestedTheme = theme;
+        if (result.OverApp)
+        {
+            _glass.SetMatchedColor(result.Color);
+        }
+        else
+        {
+            _glass.SetLook(_look);
+        }
+    }
 
     private void BuildBarMenu(MenuFlyout menu)
     {
@@ -121,6 +196,9 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         looks.Items.Add(Item(T("DeskOS.Bar.LookClear", "Clear"), "\uE91F", () => _actions.SetLook(DeskOSGlassBackdrop.Look.Clear)));
         looks.Items.Add(Item(T("DeskOS.Bar.LookSolid", "Solid"), "\uE91F", () => _actions.SetLook(DeskOSGlassBackdrop.Look.Solid)));
         menu.Items.Add(looks);
+        var match = new ToggleMenuFlyoutItem { Text = T("DeskOS.Bar.MatchApp", "Match the app underneath"), IsChecked = _actions.MatchAppEnabled() };
+        match.Click += (_, _) => _actions.ToggleMatchApp();
+        menu.Items.Add(match);
         var island = new ToggleMenuFlyoutItem { Text = T("DeskOS.Bar.ShowIsland", "Camera island"), IsChecked = _actions.IslandEnabled() };
         island.Click += (_, _) => _actions.ToggleIsland();
         menu.Items.Add(island);
