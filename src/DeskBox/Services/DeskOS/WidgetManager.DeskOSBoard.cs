@@ -57,6 +57,9 @@ public sealed partial class WidgetManager
         public DispatcherQueue? Queue;
     }
 
+    /// <summary>True while startup is still recreating widgets; the board holds off until they're all back.</summary>
+    private volatile bool _deskOSWidgetRestoreRunning;
+
     public bool IsDeskOSBoardEnabled => _deskOSBoard?.Enabled == true;
 
     public bool IsDeskOSBoardCollapsed => _deskOSBoard?.Collapsed == true;
@@ -233,7 +236,7 @@ public sealed partial class WidgetManager
 
     private void DeskOSBoardTickCore(DeskOSBoardState board)
     {
-        if (!board.Enabled || board.Chrome is not { } chrome)
+        if (!board.Enabled || board.Chrome is not { } chrome || _deskOSWidgetRestoreRunning)
         {
             return;
         }

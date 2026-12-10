@@ -543,7 +543,9 @@ internal sealed class CustomWidgetActionDispatcher
                                 trustToken: $"host:{uri.DnsSafeHost.ToLowerInvariant()}",
                                 targetDisplay: uri.AbsoluteUri))
                         {
-                            _ = Launcher.LaunchUriAsync(uri);
+                            // claude.ai links go to the Claude desktop app when it's open.
+                            string routed = DeskBox.Services.DeskOSClaudeLinks.Route(uri.AbsoluteUri);
+                            _ = Launcher.LaunchUriAsync(new Uri(routed));
                         }
                     }
                     else

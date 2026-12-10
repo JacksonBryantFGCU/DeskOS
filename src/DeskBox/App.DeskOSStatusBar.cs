@@ -413,7 +413,7 @@ public partial class App
     {
         try
         {
-            using Process? _ = Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            using Process? _ = Process.Start(new ProcessStartInfo(DeskOSClaudeLinks.Route(url)) { UseShellExecute = true });
         }
         catch (Exception ex)
         {

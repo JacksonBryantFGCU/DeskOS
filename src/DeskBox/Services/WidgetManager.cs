@@ -984,24 +984,34 @@ public sealed partial class WidgetManager
         // respects the hidden session while the windows are being created.
         _startupHiddenSessionActive = hideWidgetsAtStartup;
 
-        await StartupWidgetRestoreRunner.RestoreAsync(
-            configs,
-            async config =>
-            {
-                // A folder widget with thousands of items can take a while to
-                // restore; each widget proves startup is still progressing.
-                App.MarkStartupProgress();
-                using var widgetPerfScope = PerformanceLogger.Measure(
-                    "WidgetManager.RestoreWidget",
-                    $"id={config.Id} name={config.Name}");
-                await CreateRegisteredWidgetFromConfigAsync(
-                    config,
-                    keepPreparedForAnimation: hideWidgetsAtStartup);
-            },
-            (config, ex) =>
-            {
-                App.Log($"[WidgetManager] Failed to restore widget '{config.Name}' ({config.Id}): {ex}");
-            });
+        // The DeskOS board waits until every widget is back so it arranges the saved
+        // board once, instead of laying out 1, then 2, then 3 widgets as they load.
+        _deskOSWidgetRestoreRunning = true;
+        try
+        {
+            await StartupWidgetRestoreRunner.RestoreAsync(
+                configs,
+                async config =>
+                {
+                    // A folder widget with thousands of items can take a while to
+                    // restore; each widget proves startup is still progressing.
+                    App.MarkStartupProgress();
+                    using var widgetPerfScope = PerformanceLogger.Measure(
+                        "WidgetManager.RestoreWidget",
+                        $"id={config.Id} name={config.Name}");
+                    await CreateRegisteredWidgetFromConfigAsync(
+                        config,
+                        keepPreparedForAnimation: hideWidgetsAtStartup);
+                },
+                (config, ex) =>
+                {
+                    App.Log($"[WidgetManager] Failed to restore widget '{config.Name}' ({config.Id}): {ex}");
+                });
+        }
+        finally
+        {
+            _deskOSWidgetRestoreRunning = false;
+        }
 
         // A grouped widget owns one persistent content surface.  Restoring
         // only the active member above is normally sufficient, but the host
