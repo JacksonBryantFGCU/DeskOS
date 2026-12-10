@@ -68,3 +68,36 @@ public sealed class DeskOSClaudeUsageTests
         Assert.Same(estimate, DeskOSClaudeUsage.Apply(estimate, null, DateTimeOffset.Now, "en-US"));
     }
 }
+
+/// <summary>Claude Code's /usage text is the first source for the widget's Claude row.</summary>
+public sealed class DeskOSClaudeUsageCliTests
+{
+    private const string Output = """
+        You are currently using your subscription to power your Claude Code usage
+
+        Current session: 3% used · resets Dec 10, 9:50pm (America/New_York)
+        Current week (all models): 82% used · resets Dec 13, 11pm (America/New_York)
+        """;
+
+    [Fact]
+    public void ReadsSessionAndWeek()
+    {
+        var now = new DateTimeOffset(2026, 12, 10, 17, 0, 0, TimeSpan.FromHours(-5));
+        DeskOSClaudeUsage.Live live = DeskOSClaudeUsage.ParseCliUsage(Output, now)!;
+        Assert.Equal(3, live.FiveHour!.UsedPercent);
+        Assert.Equal(82, live.SevenDay!.UsedPercent);
+        Assert.Equal(new DateTimeOffset(2026, 12, 10, 21, 50, 0, TimeSpan.FromHours(-5)), live.FiveHour.ResetsAt);
+        Assert.Equal(new DateTimeOffset(2026, 12, 13, 23, 0, 0, TimeSpan.FromHours(-5)), live.SevenDay.ResetsAt);
+    }
+
+    [Fact]
+    public void ResetEarlyNextYearRollsTheYear()
+    {
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.FromHours(-5));
+        Assert.Equal(2027, DeskOSClaudeUsage.ParseReset("Jan 2, 9am", "America/New_York", now)!.Value.Year);
+    }
+
+    [Fact]
+    public void NotSignedInMeansNothing() =>
+        Assert.Null(DeskOSClaudeUsage.ParseCliUsage("Invalid API key · Please run /login", DateTimeOffset.Now));
+}

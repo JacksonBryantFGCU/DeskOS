@@ -1,6 +1,9 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace DeskBox.Services;
 
@@ -8,15 +11,16 @@ namespace DeskBox.Services;
 /// Real Claude plan limits for the AI usage widget. The local Claude Code logs only see Claude Code
 /// on this PC, so chats in claude.ai, the desktop app and cloud sessions never counted and the widget
 /// stayed near 100% left. This reads the same numbers as Claude Code's /usage command: the
-/// subscription's 5-hour and 7-day utilization from Anthropic's usage endpoint, signed in with the
-/// Claude Code login already on this PC (%USERPROFILE%\.claude\.credentials.json). The token never
-/// leaves this process except to api.anthropic.com.
+/// subscription's 5-hour and 7-day utilization. First choice is Claude Code itself
+/// (<c>claude -p /usage --no-session-persistence</c>): it answers locally from its own login, which
+/// it keeps fresh, and writes no session. If the CLI isn't there, the usage endpoint is called with
+/// the login in %USERPROFILE%\.claude\.credentials.json, when that file's token hasn't expired.
 /// </summary>
 internal static class DeskOSClaudeUsage
 {
     public const string Endpoint = "https://api.anthropic.com/api/oauth/usage";
     private const string BetaHeader = "oauth-2025-04-20";
-    private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(90);
+    private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan BackOffAfterFailure = TimeSpan.FromMinutes(5);
 
     private static readonly SemaphoreSlim Gate = new(1, 1);
@@ -99,6 +103,20 @@ internal static class DeskOSClaudeUsage
         }
     }
 
+    /// <summary>The plan name from Claude Code's login file, if it's there (the token itself isn't needed).</summary>
+    private static string? ReadPlanQuietly()
+    {
+        try
+        {
+            string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", ".credentials.json");
+            return File.Exists(path) ? ParseCredentials(File.ReadAllText(path))?.Plan : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>"pro" → "Pro", "max" → "Max"; anything else passes through.</summary>
     public static string? PlanBadge(string? plan) => plan?.ToLowerInvariant() switch
     {
@@ -148,8 +166,153 @@ internal static class DeskOSClaudeUsage
         }
     }
 
+    private static readonly Regex UsageLine = new(
+        @"^\s*Current (?<what>session|week \(all models\))\s*:\s*(?<pct>\d+(?:\.\d+)?)\s*%\s*used(?:\s*[·•-]\s*resets\s+(?<when>[^(]+?))?\s*(?:\((?<zone>[^)]+)\))?\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Parses Claude Code's /usage text, for example
+    /// "Current session: 3% used · resets Dec 10, 9:50pm (America/New_York)" and
+    /// "Current week (all models): 82% used · resets Dec 13, 11pm (America/New_York)".
+    /// </summary>
+    public static Live? ParseCliUsage(string text, DateTimeOffset now, string? plan = null)
+    {
+        Window? five = null;
+        Window? week = null;
+        foreach (Match m in UsageLine.Matches(text ?? string.Empty))
+        {
+            double pct = double.Parse(m.Groups["pct"].Value, CultureInfo.InvariantCulture);
+            DateTimeOffset? resets = ParseReset(m.Groups["when"].Value, m.Groups["zone"].Value, now);
+            var window = new Window(Math.Clamp(pct, 0, 100), resets);
+            if (m.Groups["what"].Value.StartsWith("session", StringComparison.OrdinalIgnoreCase))
+            {
+                five = window;
+            }
+            else
+            {
+                week = window;
+            }
+        }
+
+        return five is null && week is null ? null : new Live(five, week, plan);
+    }
+
+    private static readonly string[] ResetFormats = ["MMM d, h:mmtt", "MMM d, htt", "MMM d, H:mm", "MMM d h:mmtt", "MMM d htt"];
+
+    /// <summary>"Dec 10, 9:50pm" in "America/New_York" (or local time if the zone isn't known here).</summary>
+    public static DateTimeOffset? ParseReset(string when, string zone, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(when) ||
+            !DateTime.TryParseExact(when.Trim().ToUpperInvariant(), ResetFormats, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out DateTime parsed))
+        {
+            return null;
+        }
+
+        TimeZoneInfo tz = TimeZoneInfo.Local;
+        if (!string.IsNullOrWhiteSpace(zone))
+        {
+            try
+            {
+                tz = TimeZoneInfo.FindSystemTimeZoneById(zone.Trim());
+            }
+            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
+            {
+                tz = TimeZoneInfo.Local;
+            }
+        }
+
+        DateTimeOffset At(int year)
+        {
+            var local = new DateTime(year, parsed.Month, parsed.Day, parsed.Hour, parsed.Minute, 0, DateTimeKind.Unspecified);
+            return new DateTimeOffset(local, tz.GetUtcOffset(local));
+        }
+
+        DateTimeOffset result = At(now.Year);
+        return result < now.AddDays(-1) ? At(now.Year + 1) : result;
+    }
+
+    /// <summary>Asks Claude Code for /usage. It answers locally, without a model call, and saves no session.</summary>
+    private static async Task<Live?> FetchFromCliAsync(CancellationToken cancellationToken)
+    {
+        string? claude = DeskOSClaudeSubscription.FindClaude();
+        if (claude is null)
+        {
+            return null;
+        }
+
+        string workDir = Path.Combine(DeskBoxDataPathService.Current.DataDirectory, "claude-usage");
+        Directory.CreateDirectory(workDir);
+        var info = new ProcessStartInfo(claude)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+            WorkingDirectory = workDir,
+        };
+        foreach (string arg in new[] { "-p", "/usage", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "" })
+        {
+            info.ArgumentList.Add(arg);
+        }
+
+        info.Environment.Remove("ANTHROPIC_API_KEY");
+        info.Environment.Remove("ANTHROPIC_AUTH_TOKEN");
+        info.Environment.Remove("CLAUDECODE");
+
+        try
+        {
+            using Process process = Process.Start(info) ?? throw new InvalidOperationException("Could not start Claude Code");
+            process.StandardInput.Close();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            Task<string> stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            Task<string> stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch
+                {
+                }
+
+                App.Log("[DeskOS.ClaudeUsage] claude /usage timed out");
+                return null;
+            }
+
+            string text = await stdout.ConfigureAwait(false);
+            Live? live = ParseCliUsage(text, DateTimeOffset.Now);
+            if (live is null)
+            {
+                string said = (text + " " + (await stderr.ConfigureAwait(false))).Trim();
+                App.Log($"[DeskOS.ClaudeUsage] claude /usage gave no limits: {(said.Length > 160 ? said[..160] : said)}");
+            }
+
+            return live;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
+        {
+            App.Log($"[DeskOS.ClaudeUsage] Could not run claude /usage: {ex.Message}");
+            return null;
+        }
+    }
+
     private static async Task<Live?> FetchAsync(HttpClient http, CancellationToken cancellationToken)
     {
+        Live? fromCli = await FetchFromCliAsync(cancellationToken).ConfigureAwait(false);
+        if (fromCli is not null)
+        {
+            return fromCli with { Plan = fromCli.Plan ?? ReadPlanQuietly() };
+        }
+
         string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", ".credentials.json");
         Credentials? login;
         try
