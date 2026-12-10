@@ -54,12 +54,18 @@ public abstract partial class WidgetWindowBase
         }
     }
 
+    /// <summary>Set by the DeskOS board when it starts: a manual edge resize began (hwnd, still resizing?).</summary>
+    internal static Action<IntPtr, Func<bool>>? DeskOSResizeStarted { get; set; }
+
+    /// <summary>Set by the DeskOS board when it starts: a manual edge resize finished.</summary>
+    internal static Action<IntPtr>? DeskOSResizeEnded { get; set; }
+
     /// <summary>Tells the DeskOS board a manual edge resize began, so neighbours can follow live.</summary>
     private void NotifyDeskOSResizeStarted()
     {
         try
         {
-            App.Current?.WidgetManager?.NotifyDeskOSResizeStarted(HWnd, () => IsResizing && !IsClosing);
+            DeskOSResizeStarted?.Invoke(HWnd, () => IsResizing && !IsClosing);
         }
         catch (Exception ex)
         {
@@ -72,7 +78,7 @@ public abstract partial class WidgetWindowBase
     {
         try
         {
-            App.Current?.WidgetManager?.NotifyDeskOSResizeEnded(HWnd);
+            DeskOSResizeEnded?.Invoke(HWnd);
         }
         catch (Exception ex)
         {

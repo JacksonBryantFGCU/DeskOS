@@ -97,6 +97,8 @@ public sealed partial class WidgetManager
         var board = new DeskOSBoardState { Queue = queue };
         LoadDeskOSBoardState(board);
         _deskOSBoard = board;
+        DeskBox.Views.WidgetWindowBase.DeskOSResizeStarted = NotifyDeskOSResizeStarted;
+        DeskBox.Views.WidgetWindowBase.DeskOSResizeEnded = NotifyDeskOSResizeEnded;
         try
         {
             board.Chrome = new DeskOSBoardWindows();
