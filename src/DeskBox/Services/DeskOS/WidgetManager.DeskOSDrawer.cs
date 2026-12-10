@@ -63,6 +63,10 @@ public sealed partial class WidgetManager
         {
             await CreateCustomWidgetAsync(templateId);
         }
+        else if (entry.PackagePath is { } package && File.Exists(package))
+        {
+            await CreateCustomWidgetAsync("file:" + package);
+        }
     }
 
     /// <summary>The widgets the drawer can add, for the command bar's '#' prefix.</summary>
@@ -125,7 +129,67 @@ public sealed partial class WidgetManager
                 preset.Id));
         }
 
+        // "Your widgets": widgets you imported or built, kept in %USERPROFILE%\DeskOS\widgets.
+        string yours = Localized("DeskOS.Drawer.YourWidget", "Your widget");
+        foreach (DeskOSWidgetLibrary.Entry saved in DeskOSWidgetLibrary.List())
+        {
+            if (CustomWidgetTemplates.IsKnownBuiltInTemplate(saved.Id))
+            {
+                continue;
+            }
+
+            string desc = saved.Description.Length > 0 ? saved.Description : yours;
+            entries.Add(new DeskOSWidgetDrawerWindow.DrawerEntry(
+                $"library:{saved.Id}",
+                saved.Name,
+                desc,
+                "\uE8F1",
+                $"{saved.Name} {desc} {yours} {saved.Id}",
+                null,
+                null,
+                saved.PackagePath));
+        }
+
         return entries;
+    }
+
+    /// <summary>
+    /// Once per start: saves every custom widget on the desktop that isn't in "Your widgets" yet
+    /// (widgets imported before the library existed, or built in Studio).
+    /// </summary>
+    internal void SeedDeskOSWidgetLibrary()
+    {
+        var instances = _settingsService.Settings.WidgetLayout.Widgets
+            .Where(widget => widget.WidgetKind == WidgetKind.Custom && !widget.IsDisabled)
+            .Select(widget => widget.Id)
+            .ToList();
+        _ = Task.Run(async () =>
+        {
+            string root = CustomWidgetDataStore.GetWidgetsRootDirectory();
+            foreach (string id in instances)
+            {
+                try
+                {
+                    string manifestPath = Path.Combine(root, id, "manifest.json");
+                    if (!File.Exists(manifestPath))
+                    {
+                        continue;
+                    }
+
+                    using var doc = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(manifestPath));
+                    string? manifestId = doc.RootElement.TryGetProperty("id", out var idValue) ? idValue.GetString() : null;
+                    string? origin = doc.RootElement.TryGetProperty("origin", out var originValue) ? originValue.GetString() : null;
+                    if (manifestId is not null)
+                    {
+                        await DeskOSWidgetLibrary.RememberInstanceAsync(id, manifestId, origin, replace: false);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+                {
+                    App.Log($"[DeskOS.Library] Seed skipped {id}: {ex.Message}");
+                }
+            }
+        });
     }
 
     private string Localized(string key, string fallback)

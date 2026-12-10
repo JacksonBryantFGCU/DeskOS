@@ -51,7 +51,8 @@ internal sealed partial class DeskOSWidgetDrawerWindow : Window
         string Glyph,
         string SearchText,
         WidgetKind? FeatureKind,
-        string? TemplateId);
+        string? TemplateId,
+        string? PackagePath = null);
 
     /// <summary>What the drawer does, supplied by the widget manager.</summary>
     internal sealed record DrawerActions(

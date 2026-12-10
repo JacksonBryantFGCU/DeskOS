@@ -1166,6 +1166,21 @@ public sealed partial class WidgetManager
         App.Log(
             $"[WidgetManager] Custom widget instance created id={config.Id} " +
             $"template={templateId}");
+
+        // DeskOS: keep imported and Studio-built widgets in "Your widgets" so they can be added
+        // again from the drawer after a restart or after being removed from the desktop.
+        if (importedManifest is not null)
+        {
+            if (templateOrPackageSpec?.StartsWith("file:", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                DeskOSWidgetLibrary.RememberPackage(templateOrPackageSpec["file:".Length..], importedManifest.Id, importedManifest.Origin);
+            }
+            else
+            {
+                _ = DeskOSWidgetLibrary.RememberInstanceAsync(config.Id, importedManifest.Id, importedManifest.Origin, replace: true);
+            }
+        }
+
         return new GlanceWidgetInstanceInfo(config.Id, config.Name, true);
     }
 

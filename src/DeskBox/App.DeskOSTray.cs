@@ -26,6 +26,7 @@ public partial class App
             manager.DeskOSDrawerTheme = () => ThemeService?.EffectiveTheme ?? Microsoft.UI.Xaml.ElementTheme.Dark;
             manager.DeskOSCreateWidgetFromIdea = idea => ShowCustomWidgetStudio(widgetId: null, initialIdea: idea, autoStartGeneration: true);
             manager.StartDeskOSBoard(UiDispatcherQueue);
+            manager.SeedDeskOSWidgetLibrary();
         }
 
         StartDeskOSStatusBar();
