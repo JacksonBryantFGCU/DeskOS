@@ -28,5 +28,5 @@
   "wentWrong": "出了点问题",
   "whereStoppedFmt": "上次停在：{0}",
   "widgetDescription": "来自 loops 仓库的未完成事项：今天的重点和下一步。点击事项可重新打开其文件夹、对话和文档；悬停可标记完成、推迟或搁置。",
-  "widgetName": "Loops"
+  "widgetName": "未完成事项"
 }

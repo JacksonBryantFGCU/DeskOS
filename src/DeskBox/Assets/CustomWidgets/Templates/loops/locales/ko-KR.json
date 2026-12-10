@@ -28,5 +28,5 @@
   "wentWrong": "문제가 발생했습니다",
   "whereStoppedFmt": "멈춘 곳: {0}",
   "widgetDescription": "loops 저장소의 열린 루프: 오늘의 우선 항목과 다음 단계. 루프를 클릭하면 폴더, 채팅, 문서를 다시 열고, 마우스를 올려 완료·미루기·보류할 수 있습니다.",
-  "widgetName": "Loops"
+  "widgetName": "루프"
 }

@@ -23,7 +23,7 @@ public sealed class CustomWidgetOfficialTemplateCleanlinessTests
     public void AllBuiltInTemplates_UseCanonicalIdsZeroDiagnosticsZeroDomDriftAndCompleteLocales()
     {
         IReadOnlyList<string> ids = CustomWidgetTemplates.BuiltInTemplateIds;
-        Assert.Equal(15, ids.Count);
+        Assert.Equal(16, ids.Count);
         Assert.Equal(16, CustomWidgetTemplates.Presets.Count);
 
         Assert.Equal(

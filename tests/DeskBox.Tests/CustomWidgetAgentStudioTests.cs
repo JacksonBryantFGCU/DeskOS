@@ -2900,7 +2900,7 @@ public sealed class CustomWidgetAgentStudioTests
                 tempCacheDir,
                 new StubAiHttpMessageHandler((_, _) => throw new HttpRequestException("offline")));
             IReadOnlyList<CustomWidgetCatalogEntry> official = catalog.GetMergedOfficialTemplates();
-            Assert.Equal(15, official.Count);
+            Assert.Equal(16, official.Count);
             Assert.Contains(official, e => e.Id == CustomWidgetTemplates.WorldClockTemplateId);
             Assert.Contains(official, e => e.Id == CustomWidgetTemplates.DevToolboxTemplateId);
             Assert.Contains(official, e => e.Id == CustomWidgetTemplates.FocusDialTemplateId);

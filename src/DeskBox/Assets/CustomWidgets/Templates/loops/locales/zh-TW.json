@@ -28,5 +28,5 @@
   "wentWrong": "發生問題",
   "whereStoppedFmt": "上次停在：{0}",
   "widgetDescription": "來自 loops 儲存庫的未完成事項：今天的重點與下一步。點擊事項可重新開啟其資料夾、對話和文件；滑過可標記完成、延後或擱置。",
-  "widgetName": "Loops"
+  "widgetName": "未完成事項"
 }
