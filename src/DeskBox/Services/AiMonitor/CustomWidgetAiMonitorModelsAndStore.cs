@@ -1476,6 +1476,14 @@ public sealed class CustomWidgetAiMonitorSource
                     _claudeCache,
                     culture);
 
+                // DeskOS: the local logs only see Claude Code on this PC. When the Claude Code login is
+                // here, use the plan's real 5-hour and weekly usage (all of claude.ai, desktop and Code).
+                if (claudeEnabled)
+                {
+                    DeskOSClaudeUsage.Live? liveClaude = await DeskOSClaudeUsage.GetAsync(_httpClient, now);
+                    claudeSnap = DeskOSClaudeUsage.Apply(claudeSnap, liveClaude, now, culture);
+                }
+
                 var (codexSnap, codexSessions, codexFiles) = CustomWidgetAiMonitorEngine.AnalyzeCodexDirectory(
                     codexDir,
                     codexEnabled,
