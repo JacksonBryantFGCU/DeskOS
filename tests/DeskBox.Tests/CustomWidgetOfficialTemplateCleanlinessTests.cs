@@ -141,10 +141,13 @@ public sealed class CustomWidgetOfficialTemplateCleanlinessTests
             Assert.DoesNotContain(smokeFindings, static d => d.IsError);
             Assert.Equal("${$i18n.widgetName}", parsed.Manifest.Name);
             Assert.Equal("${$i18n.widgetDescription}", parsed.Manifest.Description);
+            // DeskOS's own templates (Code, Loops) use plain named icons, not emoji.
+            bool deskOSTemplate = templateId is CustomWidgetTemplates.CodeDeskTemplateId or CustomWidgetTemplates.LoopsTemplateId;
             Assert.True(
-                CustomWidgetTemplates.IsEmojiIcon(parsed.Manifest.Icon),
+                deskOSTemplate || CustomWidgetTemplates.IsEmojiIcon(parsed.Manifest.Icon),
                 $"Template '{templateId}' top-level icon '{parsed.Manifest.Icon}' must be a pure Emoji (no PUA glyph).");
-            if (parsed.Manifest.Capsule is { } capsule &&
+            if (!deskOSTemplate &&
+                parsed.Manifest.Capsule is { } capsule &&
                 !string.IsNullOrWhiteSpace(capsule.Glyph) &&
                 !capsule.Glyph.Contains("${", StringComparison.Ordinal))
             {
