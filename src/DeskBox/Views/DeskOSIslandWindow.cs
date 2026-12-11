@@ -288,7 +288,8 @@ internal sealed partial class DeskOSIslandWindow : Window
     public void SetIdle(DeskOSIsland.Idle idle)
     {
         _idleGlyph.Text = idle.Glyph;
-        _idleGlyph.Visibility = idle.Glyph.Length > 0 && !idle.Pulse ? Visibility.Visible : Visibility.Collapsed;
+        // Names only: the island shows no symbols.
+        _idleGlyph.Visibility = Visibility.Collapsed;
         _idleText.Text = idle.Text;
         Brush tone = ToneBrush(idle.Tone);
         _idleGlyph.Foreground = tone;
@@ -347,6 +348,7 @@ internal sealed partial class DeskOSIslandWindow : Window
         _current = card;
         _currentIsPeek = peek;
         _cardGlyph.Text = card.Glyph;
+        _cardGlyph.Visibility = Visibility.Collapsed;
         _cardGlyph.Foreground = ToneBrush(card.Tone);
         _cardTitle.Text = card.Title;
         _cardDetail.Text = card.Detail ?? string.Empty;

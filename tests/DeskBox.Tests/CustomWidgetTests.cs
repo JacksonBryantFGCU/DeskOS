@@ -417,8 +417,13 @@ public sealed class CustomWidgetTests
         Assert.True(CustomWidgetTemplates.IsEmojiIcon("⏱️"));
 
         // All 14 built-in presets carry distinct Emoji icons plus distinct Segoe Fluent PUA monochrome fallbacks
-        string[] presetIcons = CustomWidgetTemplates.Presets.Select(p => p.IconGlyph).ToArray();
-        Assert.Equal(16, presetIcons.Length);
+        // DeskOS's own presets (Code, Loops) use plain Fluent icons, no emoji.
+        string[] deskOSPresets = [CustomWidgetTemplates.CodeDeskTemplateId, CustomWidgetTemplates.LoopsTemplateId];
+        Assert.All(
+            CustomWidgetTemplates.Presets.Where(p => deskOSPresets.Contains(p.Id)),
+            p => Assert.True(CustomWidgetTemplates.IsSegoeFluentGlyph(p.IconGlyph)));
+        string[] presetIcons = CustomWidgetTemplates.Presets.Where(p => !deskOSPresets.Contains(p.Id)).Select(p => p.IconGlyph).ToArray();
+        Assert.Equal(14, presetIcons.Length);
         Assert.Equal(presetIcons.Length, presetIcons.Distinct(StringComparer.Ordinal).Count());
         Assert.All(presetIcons, icon =>
         {

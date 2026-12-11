@@ -41,9 +41,9 @@ public sealed class DeskOSDevStatusTests
         DeskOSDevStatus.CiRun? run = DeskOSDevStatus.ParseLatestRun(
             """[{"status":"completed","conclusion":"failure","workflowName":"CI","url":"https://x"}]""");
         Assert.Equal(new DeskOSDevStatus.CiRun("completed", "failure", "CI", "https://x"), run);
-        Assert.Equal("✗", DeskOSDevStatus.CiSymbol(run));
-        Assert.Equal("✓", DeskOSDevStatus.CiSymbol(run! with { Conclusion = "success" }));
-        Assert.Equal("●", DeskOSDevStatus.CiSymbol(run with { Status = "in_progress", Conclusion = null }));
+        Assert.Equal("failed", DeskOSDevStatus.CiSymbol(run));
+        Assert.Equal("passed", DeskOSDevStatus.CiSymbol(run! with { Conclusion = "success" }));
+        Assert.Equal("running", DeskOSDevStatus.CiSymbol(run with { Status = "in_progress", Conclusion = null }));
         Assert.Null(DeskOSDevStatus.ParseLatestRun("[]"));
     }
 

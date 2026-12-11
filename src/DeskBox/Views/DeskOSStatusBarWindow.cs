@@ -317,7 +317,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
                         System.Globalization.CultureInfo.CurrentCulture,
                         T("DeskOS.Bar.LastRun", "Last CI run: {0} {1}"),
                         DeskOSDevStatus.CiSymbol(run),
-                        run.Conclusion ?? run.Status);
+                        string.Empty);
                     projectMenu.Items.Add(Item(ci, "\uE9D5", () => _actions.OpenUrl(run.Url ?? $"https://github.com/{gh.Repo}/actions")));
                 }
             }
@@ -351,17 +351,17 @@ internal sealed partial class DeskOSStatusBarWindow : Window
             string text = git.Branch;
             if (git.Changed > 0)
             {
-                text += $"  ●{git.Changed}";
+                text += $" · {git.Changed} changed";
             }
 
             if (git.Ahead > 0)
             {
-                text += $"  ↑{git.Ahead}";
+                text += $" · {git.Ahead} ahead";
             }
 
             if (git.Behind > 0)
             {
-                text += $"  ↓{git.Behind}";
+                text += $" · {git.Behind} behind";
             }
 
             string tip = string.Format(
@@ -443,7 +443,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
             }
 
             string tip = string.Join(" · ", new[] { claude.Model, claude.ContextTokens > 0 ? $"{claude.ContextTokens:N0} tokens of context" : null }.Where(p => p is not null));
-            _right.Children.Add(Segment(null, "✳ " + text, claudeMenu, accent: working, success: !working, tooltip: tip.Length > 0 ? tip : null));
+            _right.Children.Add(Segment(null, text, claudeMenu, accent: working, success: !working, tooltip: tip.Length > 0 ? tip : null));
         }
 
         // After an update: the new version number in the corner instead of a release-notes window.
@@ -466,7 +466,7 @@ internal sealed partial class DeskOSStatusBarWindow : Window
             string.Format(System.Globalization.CultureInfo.CurrentCulture, T("DeskOS.Bar.Stop", "Stop {0} (process {1})"), server.Process, server.ProcessId),
             "\uE71A",
             () => _actions.StopServer(server)));
-        return Segment(null, $"● :{server.Port} {server.Process}", menu, accent: true);
+        return Segment(null, $":{server.Port} {server.Process}", menu, accent: true);
     }
 
     /// <summary>"Next: Portfolio · Review PR #10…" with Resume, Done, Snooze and the list in its menu.</summary>

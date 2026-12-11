@@ -186,14 +186,14 @@ internal static partial class DeskOSDevStatus
         }
     }
 
-    /// <summary>✓ passed, ✗ failed, ● running, or a dash when there's nothing to show.</summary>
+    /// <summary>The last CI run in a word: passed, failed, running, skipped, or none.</summary>
     public static string CiSymbol(CiRun? run) => run switch
     {
-        null => "–",
-        { Status: not "completed" } => "●",
-        { Conclusion: "success" } => "✓",
-        { Conclusion: "skipped" or "neutral" } => "–",
-        _ => "✗",
+        null => "none",
+        { Status: not "completed" } => "running",
+        { Conclusion: "success" } => "passed",
+        { Conclusion: "skipped" or "neutral" } => "skipped",
+        _ => "failed",
     };
 
     // ------------------------------------------------------------------ dev servers
