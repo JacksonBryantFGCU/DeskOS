@@ -1,22 +1,22 @@
 {
   "schemaVersion": 1,
   "channel": "stable",
-  "version": "2.0.0",
-  "releaseDate": "2026-12-08",
+  "version": "2.3.0",
+  "releaseDate": "2026-12-11",
   "minimumSupportedVersion": "",
   "mandatory": false,
   "notify": true,
   "notifyMode": "normal",
   "pushPaused": false,
-  "publicVersion": "2.0.0",
+  "publicVersion": "2.3.0",
   "blockedVersions": [],
   "serverControlled": false,
-  "downloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/download/v2.0.0/DeskOS_Setup_2.0.0_x64.exe",
-  "manualDownloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.0.0",
-  "sha256": "94c9dbfe9c038eff1360d8ca8d29e4ab0d595eb8dc1bf637b657a35d1f215dee",
-  "size": 37585652,
-  "releaseNotesUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.0.0",
+  "downloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/download/v2.3.0/DeskOS_Setup_2.3.0_x64.exe",
+  "manualDownloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.3.0",
+  "sha256": "79bbcee3841700bc34b3a6ab3ab5688a8d4f0f828ca68556d4c250b6d835169c",
+  "size": 37740550,
+  "releaseNotesUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.3.0",
   "summary": {
-    "en-US": "A status bar across the top shows your project, git, dev servers, GitHub and Claude Code. Also: Spaces, Alt+D commands, and AI with your Claude subscription."
+    "en-US": "The status bar matches the app underneath, real Claude usage in the AI widget, Loops built in, your imported widgets kept, and the new version shown in the corner instead of a window."
   }
 }
