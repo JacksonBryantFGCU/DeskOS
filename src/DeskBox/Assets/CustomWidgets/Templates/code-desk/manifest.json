@@ -6,7 +6,7 @@
   "author": "DeskBox",
   "origin": "official",
   "description": "${$i18n.widgetDescription}",
-  "icon": "",
+  "icon": "code",
   "minSize": {
     "width": 280,
     "height": 260
@@ -75,7 +75,7 @@
   "capsule": {
     "title": "${$i18n.widgetName}",
     "summary": "${$computed.capsuleSummary}",
-    "glyph": "",
+    "glyph": "code",
     "badge": "${$computed.attentionBadge}",
     "primaryAction": {
       "icon": "refresh",
