@@ -7283,6 +7283,7 @@ public partial class App : Application
     {
         // DeskOS: give the top-of-screen space back to Windows.
         try { StopDeskOSStatusBar(); } catch (Exception ex) { Log($"[Shutdown] DeskOS status bar: {ex.Message}"); }
+        try { StopDeskOSDevServers(); } catch (Exception ex) { Log($"[Shutdown] DeskOS dev servers: {ex.Message}"); }
         bool dependentTeardownCompleted = true;
         try
         {

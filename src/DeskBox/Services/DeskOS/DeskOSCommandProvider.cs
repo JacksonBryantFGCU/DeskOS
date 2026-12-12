@@ -103,7 +103,7 @@ internal sealed class DeskOSCommandProvider
         {
             if (_cached is not null && DateTime.UtcNow - _cachedAtUtc < CacheLifetime)
             {
-                return _cached;
+                return WithRunningServers(_cached);
             }
         }
 
@@ -114,8 +114,19 @@ internal sealed class DeskOSCommandProvider
             _cachedAtUtc = DateTime.UtcNow;
         }
 
-        return fresh;
+        return WithRunningServers(fresh);
     }
+
+    /// <summary>Which projects have DeskOS-run dev servers changes by the second, so it isn't cached.</summary>
+    private static DeskOSCommandCatalog.Sources WithRunningServers(DeskOSCommandCatalog.Sources sources) =>
+        sources with
+        {
+            RunningServers = DeskOSDevServerSupervisor.Shared.List()
+                .Where(info => info.State is DeskOSDevServers.State.Starting or DeskOSDevServers.State.Running)
+                .Select(info => info.Spec.ProjectFolder)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+        };
 
     public void Invalidate()
     {
@@ -137,6 +148,20 @@ internal sealed class DeskOSCommandProvider
     }
 
     /// <summary>Same rule as dev-kit: a folder with package.json, .git or frontend/, not starting with _ or .</summary>
+    /// <summary>Reads a small text file (package.json, tasks.json); null when missing, large or unreadable.</summary>
+    internal static string? ReadSmall(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return info.Exists && info.Length < 256 * 1024 ? File.ReadAllText(path) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     internal static List<DeskOSCommandCatalog.Project> ScanProjects(string root)
     {
         var projects = new List<(DeskOSCommandCatalog.Project Project, DateTime Touched)>();
@@ -175,7 +200,8 @@ internal sealed class DeskOSCommandProvider
                     touched = DateTime.MinValue;
                 }
 
-                projects.Add((new DeskOSCommandCatalog.Project(name, dir, hasGit), touched));
+                bool hasDevServers = DeskOSSpace.DetectCommands(File.Exists, ReadSmall, dir, ignoreVsCodeTasks: true).Count > 0;
+                projects.Add((new DeskOSCommandCatalog.Project(name, dir, hasGit, hasDevServers), touched));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

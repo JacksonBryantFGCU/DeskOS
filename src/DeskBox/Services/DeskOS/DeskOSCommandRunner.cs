@@ -48,6 +48,24 @@ internal static class DeskOSCommandRunner
                 case DeskOSCommandCatalog.KindCommandsFolder:
                     StartShell(DeskOSCommandProvider.EnsureCommandsFolder());
                     break;
+                case DeskOSCommandCatalog.KindClaude:
+                    StartClaudeCode(argument, continueLast: false);
+                    break;
+                case DeskOSCommandCatalog.KindClaudeContinue:
+                    StartClaudeCode(argument, continueLast: true);
+                    break;
+                case DeskOSCommandCatalog.KindServersStart:
+                    StartDevServers(argument, spaceCommands: null);
+                    break;
+                case DeskOSCommandCatalog.KindServersStop:
+                    StopDevServers(argument);
+                    break;
+                case DeskOSCommandCatalog.KindServersRestart:
+                    await RestartDevServersAsync(argument);
+                    break;
+                case DeskOSCommandCatalog.KindServersLog:
+                    OpenDevServerLog(argument);
+                    break;
                 default:
                     App.Log($"[DeskOS] Unknown command kind '{kind}'");
                     break;
@@ -58,6 +76,75 @@ internal static class DeskOSCommandRunner
             App.Log($"[DeskOS] Command {kind} failed: {ex.Message}");
             Notify?.Invoke(Format(Text("DeskOS.Cmd.Failed"), ex.Message), false);
         }
+    }
+
+    /// <summary>
+    /// Opens Windows Terminal in the project with Claude Code running ("claude"), or with
+    /// "claude --continue" to pick up the last conversation in that folder.
+    /// </summary>
+    internal static void StartClaudeCode(string folder, bool continueLast)
+    {
+        if (!Directory.Exists(folder))
+        {
+            Notify?.Invoke(Format(Text("DeskOS.Cmd.Failed"), folder), false);
+            return;
+        }
+
+        if (DeskOSClaudeSubscription.FindClaude() is null)
+        {
+            Notify?.Invoke(Text("DeskOS.Cmd.NoClaude"), false);
+            return;
+        }
+
+        App.Log($"[DeskOS] Claude Code in {folder} continue={continueLast}");
+        OpenTerminal(folder, continueLast ? "claude --continue" : "claude");
+    }
+
+    /// <summary>Starts a project's dev servers in the background. Returns how many started.</summary>
+    internal static int StartDevServers(string folder, IReadOnlyList<DeskOSSpace.Command>? spaceCommands)
+    {
+        List<DeskOSDevServers.Spec> specs = DeskOSDevServers.SpecsFor(folder, spaceCommands, File.Exists, DeskOSCommandProvider.ReadSmall);
+        string project = Path.GetFileName(folder.TrimEnd('\\', '/'));
+        if (specs.Count == 0)
+        {
+            Notify?.Invoke(Format(Text("DeskOS.Servers.NoneFound"), project), false);
+            return 0;
+        }
+
+        int started = DeskOSDevServerSupervisor.Shared.Start(specs);
+        Notify?.Invoke(
+            started == 0
+                ? Format(Text("DeskOS.Servers.AlreadyRunning"), project)
+                : Format(Text("DeskOS.Servers.StartedToast"), started, project),
+            true);
+        return started;
+    }
+
+    private static void StopDevServers(string folder)
+    {
+        int stopped = DeskOSDevServerSupervisor.Shared.Stop(folder);
+        Notify?.Invoke(Format(Text("DeskOS.Servers.StoppedToast"), stopped, Path.GetFileName(folder.TrimEnd('\\', '/'))), true);
+    }
+
+    internal static async Task RestartDevServersAsync(string folder)
+    {
+        List<DeskOSDevServers.Spec> fallback = DeskOSDevServers.SpecsFor(folder, null, File.Exists, DeskOSCommandProvider.ReadSmall);
+        int started = await DeskOSDevServerSupervisor.Shared.RestartAsync(folder, fallback);
+        Notify?.Invoke(Format(Text("DeskOS.Servers.RestartedToast"), started, Path.GetFileName(folder.TrimEnd('\\', '/'))), started > 0);
+    }
+
+    internal static void OpenDevServerLog(string folderOrLog)
+    {
+        string? log = folderOrLog.EndsWith(".log", StringComparison.OrdinalIgnoreCase) && File.Exists(folderOrLog)
+            ? folderOrLog
+            : DeskOSDevServerSupervisor.Shared.LogPathFor(folderOrLog);
+        if (log is null)
+        {
+            Notify?.Invoke(Text("DeskOS.Servers.NoLog"), false);
+            return;
+        }
+
+        StartShell(log);
     }
 
     private static void OpenInVsCode(string path)

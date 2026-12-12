@@ -116,7 +116,9 @@ public partial class App
                 version => OpenAppReleaseNotesWindow(version),
                 () => _deskOSNewVersion = null,
                 ToggleDeskOSBarMatch,
-                () => _deskOSBarPrefs.MatchApp);
+                () => _deskOSBarPrefs.MatchApp,
+                (kind, folder) => _ = Task.Run(() => DeskOSCommandRunner.RunAsync(kind, folder)),
+                folder => DeskOSDevServerSupervisor.Shared.ForProject(folder));
             _deskOSBar = new DeskOSStatusBarWindow(actions, _deskOSBarPrefs.Look, _deskOSBarPrefs.MatchApp);
             _deskOSBar.Dock();
             _deskOSBar.Show(new DeskOSStatusBarWindow.Model(
@@ -348,8 +350,8 @@ public partial class App
     /// <summary>Remembers this version, saved right away when it changed so a quick restart doesn't see it as new again.</summary>
     private void SaveDeskOSLastRunVersion(string version)
     {
-        bool changed = !string.Equals(SettingsService.Settings.LastRunVersion, version, StringComparison.Ordinal);
-        SettingsService.Settings.LastRunVersion = version;
+        bool changed = !string.Equals(SettingsService.Settings.Core.LastRunVersion, version, StringComparison.Ordinal);
+        SettingsService.Settings.Core.LastRunVersion = version;
         if (changed)
         {
             _ = SettingsService.SaveAsync(notifySubscribers: false);

@@ -57,7 +57,13 @@ internal static class DeskOSWidgetLibrary
             }
 
             Directory.CreateDirectory(Folder);
-            File.Copy(packagePath, target, overwrite: true);
+            // A copy into DeskOS's own library folder; the user's package is only read.
+            using (FileStream source = new(packagePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (FileStream copy = new(target, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                source.CopyTo(copy);
+            }
+
             App.Log($"[DeskOS.Library] Saved {manifestId}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

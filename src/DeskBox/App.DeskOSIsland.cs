@@ -208,6 +208,12 @@ public partial class App
             case DeskOSIsland.ActionKind.MusicNext:
                 _ = DeskOSMusicAsync(next: true);
                 break;
+            case DeskOSIsland.ActionKind.RestartServers when action.Argument is { } serverFolder:
+                _ = Task.Run(() => DeskOSCommandRunner.RunAsync(DeskOSCommandCatalog.KindServersRestart, serverFolder));
+                break;
+            case DeskOSIsland.ActionKind.OpenServerLog when action.Argument is { } log:
+                _ = Task.Run(() => DeskOSCommandRunner.RunAsync(DeskOSCommandCatalog.KindServersLog, log));
+                break;
             default:
                 Log($"[DeskOS.Island] Nothing to do for {action.Kind} on {card.Key}");
                 break;

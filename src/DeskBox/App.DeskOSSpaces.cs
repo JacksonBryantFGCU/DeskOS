@@ -76,9 +76,11 @@ public partial class App
         string? folder = space.Folder is { Length: > 0 } f && Directory.Exists(f) ? f : null;
         IReadOnlyList<DeskOSSpace.App> apps = space.Apps;
 
-        // A terminal app in a Space with commands is the new window the commands open.
+        // A terminal app in a Space with commands is the new window the commands open, when the
+        // Space runs its dev servers in a terminal ("servers": "terminal"). Otherwise DeskOS runs
+        // them in the background and the terminal is reopened like any other app.
         int commandTerminal = -1;
-        if (space.Commands.Count > 0)
+        if (space.Commands.Count > 0 && space.ServersInTerminal)
         {
             for (int i = 0; i < apps.Count; i++)
             {
@@ -100,7 +102,14 @@ public partial class App
             var commands = space.Commands
                 .Select(c => (Folder: string.IsNullOrWhiteSpace(c.Dir) ? root : Path.IsPathRooted(c.Dir) ? c.Dir : Path.Combine(root, c.Dir), c.Run))
                 .ToList();
-            DeskOSCommandRunner.StartTerminalCommands(commands);
+            if (space.ServersInTerminal)
+            {
+                DeskOSCommandRunner.StartTerminalCommands(commands);
+            }
+            else
+            {
+                DeskOSCommandRunner.StartDevServers(root, space.Commands);
+            }
         }
 
         var launched = new HashSet<int>();

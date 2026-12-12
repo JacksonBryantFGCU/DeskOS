@@ -35,6 +35,12 @@ internal static partial class DeskOSCommandCatalog
     public const string KindSpacesFolder = "spaces-folder";
     public const string KindStatusBar = "status-bar";
     public const string KindAddWidget = "add-widget";
+    public const string KindClaude = "claude";
+    public const string KindClaudeContinue = "claude-continue";
+    public const string KindServersStart = "servers-start";
+    public const string KindServersStop = "servers-stop";
+    public const string KindServersRestart = "servers-restart";
+    public const string KindServersLog = "servers-log";
 
     public static readonly string[] NewAppTemplates = ["vite", "fullstack", "next"];
 
@@ -46,7 +52,8 @@ internal static partial class DeskOSCommandCatalog
         string Keywords,
         bool ListedWhenEmpty);
 
-    public sealed record Project(string Name, string Path, bool HasGit);
+    /// <summary>A project folder. <paramref name="HasDevServers"/>: a package.json with a "dev" script was found.</summary>
+    public sealed record Project(string Name, string Path, bool HasGit, bool HasDevServers = false);
 
     public sealed record Script(string Path, ScriptHeader Header);
 
@@ -63,7 +70,13 @@ internal static partial class DeskOSCommandCatalog
         bool DevKitInstalled,
         string CommandsFolder,
         IReadOnlyList<SpaceEntry>? Spaces = null,
-        string? SpacesFolder = null);
+        string? SpacesFolder = null,
+        IReadOnlyCollection<string>? RunningServers = null);
+
+    /// <summary>True when DeskOS is running dev servers for <paramref name="projectFolder"/>.</summary>
+    public static bool ServersRunning(Sources sources, string projectFolder) =>
+        sources.RunningServers is { } running &&
+        running.Any(folder => string.Equals(folder.TrimEnd('\\', '/'), projectFolder.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase));
 
     public static string ActionId(string kind, string? argument = null) =>
         string.IsNullOrEmpty(argument) ? ActionPrefix + kind : $"{ActionPrefix}{kind}:{argument}";
@@ -163,6 +176,55 @@ internal static partial class DeskOSCommandCatalog
                 "\uE756",
                 "terminal shell console wt cmd project " + project.Name,
                 false));
+            commands.Add(new Command(
+                ActionId(KindClaude, project.Path),
+                Format(t("DeskOS.Cmd.Claude"), project.Name),
+                t("DeskOS.Cmd.ClaudeHint"),
+                "\uE99A",
+                "claude code ai agent start here terminal project " + project.Name,
+                false));
+            commands.Add(new Command(
+                ActionId(KindClaudeContinue, project.Path),
+                Format(t("DeskOS.Cmd.ClaudeContinue"), project.Name),
+                t("DeskOS.Cmd.ClaudeContinueHint"),
+                "\uE99A",
+                "claude code continue resume last session project " + project.Name,
+                false));
+            if (ServersRunning(sources, project.Path))
+            {
+                commands.Add(new Command(
+                    ActionId(KindServersStop, project.Path),
+                    Format(t("DeskOS.Cmd.ServersStop"), project.Name),
+                    t("DeskOS.Cmd.ServersStopHint"),
+                    "\uE71A",
+                    "dev servers stop kill npm vite project " + project.Name,
+                    true));
+                commands.Add(new Command(
+                    ActionId(KindServersRestart, project.Path),
+                    Format(t("DeskOS.Cmd.ServersRestart"), project.Name),
+                    t("DeskOS.Cmd.ServersRestartHint"),
+                    "\uE72C",
+                    "dev servers restart reload npm vite project " + project.Name,
+                    false));
+                commands.Add(new Command(
+                    ActionId(KindServersLog, project.Path),
+                    Format(t("DeskOS.Cmd.ServersLog"), project.Name),
+                    t("DeskOS.Cmd.ServersLogHint"),
+                    "\uE9F9",
+                    "dev servers log output errors npm vite project " + project.Name,
+                    false));
+            }
+            else if (project.HasDevServers)
+            {
+                commands.Add(new Command(
+                    ActionId(KindServersStart, project.Path),
+                    Format(t("DeskOS.Cmd.ServersStart"), project.Name),
+                    t("DeskOS.Cmd.ServersStartHint"),
+                    "\uE768",
+                    "dev servers start run npm vite serve project " + project.Name,
+                    false));
+            }
+
             if (project.HasGit)
             {
                 commands.Add(new Command(

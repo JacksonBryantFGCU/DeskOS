@@ -61,7 +61,9 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         Action<string> OpenReleaseNotes,
         Action DismissNewVersion,
         Action ToggleMatchApp,
-        Func<bool> MatchAppEnabled);
+        Func<bool> MatchAppEnabled,
+        Action<string, string> RunCommand,
+        Func<string, IReadOnlyList<DeskOSDevServers.Info>> ServersFor);
 
 
     /// <summary>Everything the bar shows.</summary>
@@ -300,6 +302,9 @@ internal sealed partial class DeskOSStatusBarWindow : Window
         {
             projectMenu.Items.Add(Item(T("DeskOS.Bar.OpenCode", "Open in VS Code"), "\uE943", () => _actions.OpenInVsCode(folder)));
             projectMenu.Items.Add(Item(T("DeskOS.Bar.OpenTerminal", "Open a terminal here"), "\uE756", () => _actions.OpenTerminal(folder)));
+            projectMenu.Items.Add(Item(T("DeskOS.Bar.Claude", "Start Claude Code here"), "\uE99A", () => _actions.RunCommand(DeskOSCommandCatalog.KindClaude, folder)));
+            projectMenu.Items.Add(Item(T("DeskOS.Bar.ClaudeContinue", "Continue the last Claude Code session"), "\uE99A", () => _actions.RunCommand(DeskOSCommandCatalog.KindClaudeContinue, folder)));
+            projectMenu.Items.Add(ServersMenu(folder));
             if (s.Git is not null)
             {
                 projectMenu.Items.Add(Item(T("DeskOS.Bar.Pull", "Pull"), "\uE896", () => _actions.Pull(folder)));
@@ -455,6 +460,54 @@ internal sealed partial class DeskOSStatusBarWindow : Window
             _right.Children.Add(Segment(null, "v" + version, versionMenu, accent: true,
                 tooltip: string.Format(System.Globalization.CultureInfo.CurrentCulture, T("DeskOS.Bar.UpdatedTo", "Updated to DeskOS {0}. Click for what's new."), version)));
         }
+    }
+
+    /// <summary>"Dev servers" submenu: what DeskOS runs for the project, with Start, Stop, Restart and the log.</summary>
+    private MenuFlyoutSubItem ServersMenu(string folder)
+    {
+        var menu = new MenuFlyoutSubItem { Text = T("DeskOS.Bar.Servers", "Dev servers"), Icon = new FontIcon { Glyph = "\uE768" } };
+        IReadOnlyList<DeskOSDevServers.Info> servers = _actions.ServersFor(folder);
+        bool running = false;
+        foreach (DeskOSDevServers.Info info in servers)
+        {
+            bool alive = info.State is DeskOSDevServers.State.Starting or DeskOSDevServers.State.Running;
+            running |= alive;
+            string text = info.Spec.Name + " · " + DeskOSDevServers.Describe(info, key => T(key, key));
+            if (info.State == DeskOSDevServers.State.Crashed && info.LastLine is { } line)
+            {
+                text += " · " + DeskOSIsland.Short(line, 60);
+            }
+
+            var item = new MenuFlyoutItem { Text = text, IsEnabled = alive && info.Url is not null };
+            if (info.Url is { } url)
+            {
+                item.Click += (_, _) => _actions.OpenUrl(url);
+            }
+
+            menu.Items.Add(item);
+        }
+
+        if (servers.Count > 0)
+        {
+            menu.Items.Add(new MenuFlyoutSeparator());
+        }
+
+        if (running)
+        {
+            menu.Items.Add(Item(T("DeskOS.Bar.ServersStop", "Stop all"), "\uE71A", () => _actions.RunCommand(DeskOSCommandCatalog.KindServersStop, folder)));
+            menu.Items.Add(Item(T("DeskOS.Bar.ServersRestart", "Restart"), "\uE72C", () => _actions.RunCommand(DeskOSCommandCatalog.KindServersRestart, folder)));
+        }
+        else
+        {
+            menu.Items.Add(Item(T("DeskOS.Bar.ServersStart", "Start dev servers"), "\uE768", () => _actions.RunCommand(DeskOSCommandCatalog.KindServersStart, folder)));
+        }
+
+        if (servers.Count > 0)
+        {
+            menu.Items.Add(Item(T("DeskOS.Bar.ServersLog", "Show log"), "\uE9F9", () => _actions.RunCommand(DeskOSCommandCatalog.KindServersLog, folder)));
+        }
+
+        return menu;
     }
 
     private FrameworkElement ServerSegment(DeskOSDevStatus.DevServer server)

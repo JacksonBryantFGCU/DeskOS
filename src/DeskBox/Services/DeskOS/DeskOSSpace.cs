@@ -59,7 +59,8 @@ internal static partial class DeskOSSpace
         string? Folder,
         IReadOnlyList<App> Apps,
         IReadOnlyList<Command> Commands,
-        Board? Board);
+        Board? Board,
+        bool ServersInTerminal = false);
 
     // ------------------------------------------------------------------ names and files
 
@@ -284,15 +285,17 @@ internal static partial class DeskOSSpace
 
     /// <summary>
     /// Dev server commands for a folder: none when VS Code tasks already start them on folder
-    /// open (dev-kit projects), otherwise "npm run dev" (or pnpm) where package.json has a dev
-    /// script, in the folder itself or in frontend/ and backend/.
+    /// open (dev-kit projects, unless <paramref name="ignoreVsCodeTasks"/>), otherwise
+    /// "npm run dev" (or pnpm) where package.json has a dev script, in the folder itself or in
+    /// frontend/ and backend/.
     /// </summary>
     public static List<Command> DetectCommands(
         Func<string, bool> fileExists,
         Func<string, string?> readFile,
-        string folder)
+        string folder,
+        bool ignoreVsCodeTasks = false)
     {
-        string? tasks = readFile(System.IO.Path.Combine(folder, ".vscode", "tasks.json"));
+        string? tasks = ignoreVsCodeTasks ? null : readFile(System.IO.Path.Combine(folder, ".vscode", "tasks.json"));
         if (tasks is not null && tasks.Contains("folderOpen", StringComparison.OrdinalIgnoreCase))
         {
             return [];
@@ -392,6 +395,11 @@ internal static partial class DeskOSSpace
             }
 
             w.WriteEndArray();
+            if (space.ServersInTerminal)
+            {
+                w.WriteString("servers", "terminal");
+            }
+
             if (space.Board is { } board)
             {
                 w.WriteStartObject("board");
@@ -495,7 +503,8 @@ internal static partial class DeskOSSpace
             board = new Board(widgets, String(b, "layout"), hideOthers);
         }
 
-        return new Space(name, String(root, "folder"), apps, commands, board);
+        bool serversInTerminal = string.Equals(String(root, "servers"), "terminal", StringComparison.OrdinalIgnoreCase);
+        return new Space(name, String(root, "folder"), apps, commands, board, serversInTerminal);
     }
 
     private static void WriteOptional(Utf8JsonWriter w, string name, string? value)

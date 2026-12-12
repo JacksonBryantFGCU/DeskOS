@@ -20,6 +20,7 @@ public partial class App
     private void StartDeskOSBoard()
     {
         ApplyDeskOSShortcutLayout();
+        WireDeskOSDevServers();
         if (WidgetManager is { } manager)
         {
             WireDeskOSShortcuts(manager);

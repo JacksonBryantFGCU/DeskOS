@@ -23,6 +23,8 @@ internal static class DeskOSIsland
         SaveResumeNote,
         MusicPlayPause,
         MusicNext,
+        RestartServers,
+        OpenServerLog,
         Dismiss,
     }
 
@@ -254,6 +256,19 @@ internal static class DeskOSIsland
         TimeSpan.FromSeconds(60),
         AskText: "Where did you stop? What's next?",
         LoopId: loop.Id);
+
+    /// <summary>A dev server DeskOS started stopped without being asked: why, with Restart and Show log.</summary>
+    public static Card ServerCrashCard(DeskOSDevServers.Info info) => new(
+        "server-crash-" + info.Spec.Key,
+        "!",
+        $"{info.Spec.Name} crashed in {Short(info.Spec.Project)}",
+        info.LastLine ?? info.Spec.Command,
+        Tone.Danger,
+        [
+            new IslandAction("Restart", ActionKind.RestartServers, info.Spec.ProjectFolder),
+            new IslandAction("Show log", ActionKind.OpenServerLog, info.LogPath),
+        ],
+        TimeSpan.FromSeconds(12));
 
     public static Card MessageCard(string glyph, string title, string? detail, Tone tone) =>
         new("message-" + title, glyph, title, detail, tone, [], TimeSpan.FromSeconds(4));
