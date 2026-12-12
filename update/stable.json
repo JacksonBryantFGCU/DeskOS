@@ -1,22 +1,22 @@
 {
   "schemaVersion": 1,
   "channel": "stable",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "releaseDate": "2026-12-12",
   "minimumSupportedVersion": "",
   "mandatory": false,
   "notify": true,
   "notifyMode": "normal",
   "pushPaused": false,
-  "publicVersion": "2.5.0",
+  "publicVersion": "2.5.1",
   "blockedVersions": [],
   "serverControlled": false,
-  "downloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/download/v2.5.0/DeskOS_Setup_2.5.0_x64.exe",
-  "manualDownloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.5.0",
-  "sha256": "bcf96eadc022a09e68e0ad541b26b2a69cfe509785785ec9e9165d1cbad2c3fe",
-  "size": 37799678,
-  "releaseNotesUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.5.0",
+  "downloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/download/v2.5.1/DeskOS_Setup_2.5.1_x64.exe",
+  "manualDownloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.5.1",
+  "sha256": "15c5a40daf32e0ac25169ed53b8f5470a3f50ca019d422e6251b8a56fb29bff6",
+  "size": 37801854,
+  "releaseNotesUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.5.1",
   "summary": {
-    "en-US": "Start Claude Code opens your project in VS Code Insiders, starting dev servers asks about the editor and other servers first, and Everything search no longer drops results while Everything is busy."
+    "en-US": "Settings now warns when a shortcut you pick clashes with DeskOS or a common shortcut in other apps."
   }
 }
