@@ -1,22 +1,22 @@
 {
   "schemaVersion": 1,
   "channel": "stable",
-  "version": "2.3.0",
-  "releaseDate": "2026-12-11",
+  "version": "2.4.0",
+  "releaseDate": "2026-12-12",
   "minimumSupportedVersion": "",
   "mandatory": false,
   "notify": true,
   "notifyMode": "normal",
   "pushPaused": false,
-  "publicVersion": "2.3.0",
+  "publicVersion": "2.4.0",
   "blockedVersions": [],
   "serverControlled": false,
-  "downloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/download/v2.3.0/DeskOS_Setup_2.3.0_x64.exe",
-  "manualDownloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.3.0",
-  "sha256": "79bbcee3841700bc34b3a6ab3ab5688a8d4f0f828ca68556d4c250b6d835169c",
-  "size": 37740550,
-  "releaseNotesUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.3.0",
+  "downloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/download/v2.4.0/DeskOS_Setup_2.4.0_x64.exe",
+  "manualDownloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.4.0",
+  "sha256": "b46125ea406d2676c3a527ada65d2a05dadbd49fbc6657e64a68a397c0e80945",
+  "size": 37776085,
+  "releaseNotesUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.4.0",
   "summary": {
-    "en-US": "The status bar matches the app underneath, real Claude usage in the AI widget, Loops built in, your imported widgets kept, and the new version shown in the corner instead of a window."
+    "en-US": "DeskOS runs your dev servers in the background with logs and a crash card on the island, and Start Claude Code here opens claude in your project."
   }
 }
