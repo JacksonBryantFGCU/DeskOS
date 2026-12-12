@@ -1,22 +1,22 @@
 {
   "schemaVersion": 1,
   "channel": "stable",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "releaseDate": "2026-12-12",
   "minimumSupportedVersion": "",
   "mandatory": false,
   "notify": true,
   "notifyMode": "normal",
   "pushPaused": false,
-  "publicVersion": "2.4.0",
+  "publicVersion": "2.5.0",
   "blockedVersions": [],
   "serverControlled": false,
-  "downloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/download/v2.4.0/DeskOS_Setup_2.4.0_x64.exe",
-  "manualDownloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.4.0",
-  "sha256": "b46125ea406d2676c3a527ada65d2a05dadbd49fbc6657e64a68a397c0e80945",
-  "size": 37776085,
-  "releaseNotesUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.4.0",
+  "downloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/download/v2.5.0/DeskOS_Setup_2.5.0_x64.exe",
+  "manualDownloadUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.5.0",
+  "sha256": "bcf96eadc022a09e68e0ad541b26b2a69cfe509785785ec9e9165d1cbad2c3fe",
+  "size": 37799678,
+  "releaseNotesUrl": "https://github.com/JacksonBryantFGCU/DeskOS/releases/tag/v2.5.0",
   "summary": {
-    "en-US": "DeskOS runs your dev servers in the background with logs and a crash card on the island, and Start Claude Code here opens claude in your project."
+    "en-US": "Start Claude Code opens your project in VS Code Insiders, starting dev servers asks about the editor and other servers first, and Everything search no longer drops results while Everything is busy."
   }
 }
