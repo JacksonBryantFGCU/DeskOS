@@ -49,10 +49,10 @@ internal static class DeskOSCommandRunner
                     StartShell(DeskOSCommandProvider.EnsureCommandsFolder());
                     break;
                 case DeskOSCommandCatalog.KindClaude:
-                    StartClaudeCode(argument, continueLast: false);
+                    StartClaudeCode(argument);
                     break;
-                case DeskOSCommandCatalog.KindClaudeContinue:
-                    StartClaudeCode(argument, continueLast: true);
+                case DeskOSCommandCatalog.KindClaudeNew:
+                    await StartClaudeCodeInNewProjectAsync(argument);
                     break;
                 case DeskOSCommandCatalog.KindServersStart:
                     StartDevServers(argument, spaceCommands: null);
@@ -79,11 +79,13 @@ internal static class DeskOSCommandRunner
     }
 
     /// <summary>
-    /// Opens Windows Terminal in the project with Claude Code running ("claude"), or with
-    /// "claude --continue" to pick up the last conversation in that folder.
+    /// Opens the project in VS Code Insiders with Claude Code running in its terminal
+    /// ("claude --dangerously-skip-permissions"), started by a VS Code task that runs when the
+    /// folder opens, as dev-kit projects do. The task is added to .vscode/tasks.json if missing.
     /// </summary>
-    internal static void StartClaudeCode(string folder, bool continueLast)
+    internal static void StartClaudeCode(string folder)
     {
+        string project = Path.GetFileName(folder.TrimEnd('\\', '/'));
         if (!Directory.Exists(folder))
         {
             Notify?.Invoke(Format(Text("DeskOS.Cmd.Failed"), folder), false);
@@ -96,9 +98,114 @@ internal static class DeskOSCommandRunner
             return;
         }
 
-        App.Log($"[DeskOS] Claude Code in {folder} continue={continueLast}");
-        OpenTerminal(folder, continueLast ? "claude --continue" : "claude");
+        string? editor = FindVsCodeInsiders();
+        if (editor is null)
+        {
+            Notify?.Invoke(Text("DeskOS.Cmd.NoVsCode"), false);
+            return;
+        }
+
+        string tasksPath = Path.Combine(folder, ".vscode", "tasks.json");
+        string? tasks = DeskOSCommandProvider.ReadSmall(tasksPath);
+        if (!DeskOSClaudeProject.HasClaudeTask(tasks))
+        {
+            string? updated = tasks is null ? DeskOSClaudeProject.NewTasksJson() : DeskOSClaudeProject.AddClaudeTask(tasks);
+            if (updated is null)
+            {
+                Notify?.Invoke(Format(Text("DeskOS.Claude.TasksUnreadable"), project), false);
+                return;
+            }
+
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(tasksPath)!);
+                File.WriteAllText(tasksPath, updated);
+                App.Log($"[DeskOS] Added the Claude task to {tasksPath}");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Notify?.Invoke(Format(Text("DeskOS.Cmd.Failed"), ex.Message), false);
+                return;
+            }
+        }
+
+        // An open window doesn't run folder-open tasks again, so say how to start Claude there.
+        bool alreadyOpen = Platform.DeskOSWindowArranger.ListAppWindows(includeMinimized: true)
+            .Any(window => window.Process.Contains("Code", StringComparison.OrdinalIgnoreCase) &&
+                           DeskOSClaudeProject.TitleIsProject(window.Title, project, folder));
+        App.Log($"[DeskOS] Claude Code in {folder} (VS Code open already={alreadyOpen})");
+        OpenFolderInVsCodeInsiders(folder);
+        Notify?.Invoke(Format(Text(alreadyOpen ? "DeskOS.Claude.AlreadyOpen" : "DeskOS.Claude.Opening"), project), true);
     }
+
+    /// <summary>Makes a new project folder (with git) in the projects folder and starts Claude Code there.</summary>
+    internal static async Task StartClaudeCodeInNewProjectAsync(string name)
+    {
+        string? folderName = DeskOSClaudeProject.ProjectFolderName(name);
+        if (folderName is null)
+        {
+            Notify?.Invoke(Format(Text("DeskOS.Cmd.Failed"), name), false);
+            return;
+        }
+
+        string folder = Path.Combine(DeskOSCommandProvider.ProjectsRoot, folderName);
+        if (!Directory.Exists(folder))
+        {
+            Directory.CreateDirectory(folder);
+            if (FindOnPath("git.exe") is { } git)
+            {
+                RunResult init = await RunHiddenAsync(git, ["init", "-q"], folder);
+                App.Log($"[DeskOS] git init {folder}: {init.ExitCode}");
+            }
+
+            DeskOSCommandProvider.Shared.Invalidate();
+            Notify?.Invoke(Format(Text("DeskOS.Claude.Created"), folderName), true);
+        }
+
+        StartClaudeCode(folder);
+    }
+
+    /// <summary>Opens a folder in VS Code Insiders (or VS Code when Insiders isn't installed).</summary>
+    internal static bool OpenFolderInVsCodeInsiders(string folder)
+    {
+        string? editor = FindVsCodeInsiders();
+        if (editor is null)
+        {
+            Notify?.Invoke(Text("DeskOS.Cmd.NoVsCode"), false);
+            return false;
+        }
+
+        var info = new ProcessStartInfo(editor) { UseShellExecute = false, CreateNoWindow = true };
+        info.ArgumentList.Add(folder);
+        using Process? _ = Process.Start(info);
+        return true;
+    }
+
+    /// <summary>VS Code Insiders' command, else VS Code's; null when neither is installed.</summary>
+    internal static string? FindVsCodeInsiders()
+    {
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        foreach (string candidate in new[]
+                 {
+                     Path.Combine(local, "Programs", "Microsoft VS Code Insiders", "bin", "code-insiders.cmd"),
+                     Path.Combine(programFiles, "Microsoft VS Code Insiders", "bin", "code-insiders.cmd"),
+                 })
+        {
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return FindOnPath("code-insiders.cmd") ?? FindVsCode();
+    }
+
+    /// <summary>"VS Code Insiders" or "VS Code", for labels.</summary>
+    internal static string? VsCodeName() =>
+        FindVsCodeInsiders() is { } path
+            ? path.Contains("insiders", StringComparison.OrdinalIgnoreCase) ? "VS Code Insiders" : "VS Code"
+            : null;
 
     /// <summary>Starts a project's dev servers in the background. Returns how many started.</summary>
     internal static int StartDevServers(string folder, IReadOnlyList<DeskOSSpace.Command>? spaceCommands)

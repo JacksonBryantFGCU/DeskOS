@@ -303,7 +303,6 @@ internal sealed partial class DeskOSStatusBarWindow : Window
             projectMenu.Items.Add(Item(T("DeskOS.Bar.OpenCode", "Open in VS Code"), "\uE943", () => _actions.OpenInVsCode(folder)));
             projectMenu.Items.Add(Item(T("DeskOS.Bar.OpenTerminal", "Open a terminal here"), "\uE756", () => _actions.OpenTerminal(folder)));
             projectMenu.Items.Add(Item(T("DeskOS.Bar.Claude", "Start Claude Code here"), "\uE99A", () => _actions.RunCommand(DeskOSCommandCatalog.KindClaude, folder)));
-            projectMenu.Items.Add(Item(T("DeskOS.Bar.ClaudeContinue", "Continue the last Claude Code session"), "\uE99A", () => _actions.RunCommand(DeskOSCommandCatalog.KindClaudeContinue, folder)));
             projectMenu.Items.Add(ServersMenu(folder));
             if (s.Git is not null)
             {

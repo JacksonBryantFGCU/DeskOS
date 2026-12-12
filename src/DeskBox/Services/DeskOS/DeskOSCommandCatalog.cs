@@ -36,7 +36,8 @@ internal static partial class DeskOSCommandCatalog
     public const string KindStatusBar = "status-bar";
     public const string KindAddWidget = "add-widget";
     public const string KindClaude = "claude";
-    public const string KindClaudeContinue = "claude-continue";
+    public const string KindClaudeNew = "claude-new";
+    public const string KindClaudeNewHint = "claude-new-hint";
     public const string KindServersStart = "servers-start";
     public const string KindServersStop = "servers-stop";
     public const string KindServersRestart = "servers-restart";
@@ -115,6 +116,7 @@ internal static partial class DeskOSCommandCatalog
             new(ActionId(KindLayouts), t("DeskOS.Cmd.Layouts"), t("DeskOS.Cmd.LayoutsHint"), "\uE80A", "board layout snap columns grid", true),
             new(ActionId(KindCommandsFolder), t("DeskOS.Cmd.CommandsFolder"), sources.CommandsFolder, "\uE8B7", "script commands folder custom ps1", true),
             new(ActionId(KindStatusBar), t("DeskOS.Cmd.StatusBar"), t("DeskOS.Cmd.StatusBarHint"), "\uE8A0", "status bar top git ports servers claude github hud show hide", true),
+            new(ActionId(KindClaudeNewHint), t("DeskOS.Cmd.ClaudeNewHintTitle"), t("DeskOS.Cmd.ClaudeNewHint"), "\uE99A", "claude code new project start create agent", false),
             new(ActionId(KindSpaceSaveHint), t("DeskOS.Space.SaveHintTitle"), t("DeskOS.Space.SaveHint"), "\uE74E", "space save new windows layout workspace", true),
             new(ActionId(KindSpacesFolder), t("DeskOS.Space.Folder"), sources.SpacesFolder, "\uE8B7", "spaces folder workspace layouts json", true),
         };
@@ -182,13 +184,6 @@ internal static partial class DeskOSCommandCatalog
                 t("DeskOS.Cmd.ClaudeHint"),
                 "\uE99A",
                 "claude code ai agent start here terminal project " + project.Name,
-                false));
-            commands.Add(new Command(
-                ActionId(KindClaudeContinue, project.Path),
-                Format(t("DeskOS.Cmd.ClaudeContinue"), project.Name),
-                t("DeskOS.Cmd.ClaudeContinueHint"),
-                "\uE99A",
-                "claude code continue resume last session project " + project.Name,
                 false));
             if (ServersRunning(sources, project.Path))
             {
@@ -426,6 +421,15 @@ internal static partial class DeskOSCommandCatalog
         supabase = m.Groups["supabase"].Success;
         return Array.IndexOf(NewAppTemplates, template) >= 0 && ValidProjectName().IsMatch(name);
     }
+
+    /// <summary>"Start Claude Code in a new project: my-app".</summary>
+    public static Command NewClaudeProjectCommand(string name, Func<string, string> t) => new(
+        ActionId(KindClaudeNew, name),
+        Format(t("DeskOS.Cmd.ClaudeNew"), name),
+        t("DeskOS.Cmd.ClaudeNewDetail"),
+        "\uE99A",
+        "claude new project",
+        false);
 
     public static Command SaveSpaceCommand(string name, Func<string, string> t) => new(
         ActionId(KindSpaceSave, name),

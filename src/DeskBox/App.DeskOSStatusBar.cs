@@ -117,7 +117,7 @@ public partial class App
                 () => _deskOSNewVersion = null,
                 ToggleDeskOSBarMatch,
                 () => _deskOSBarPrefs.MatchApp,
-                (kind, folder) => _ = Task.Run(() => DeskOSCommandRunner.RunAsync(kind, folder)),
+                (kind, folder) => _ = TryHandleDeskOSCommandAsync(DeskOSCommandCatalog.ActionId(kind, folder)),
                 folder => DeskOSDevServerSupervisor.Shared.ForProject(folder));
             _deskOSBar = new DeskOSStatusBarWindow(actions, _deskOSBarPrefs.Look, _deskOSBarPrefs.MatchApp);
             _deskOSBar.Dock();

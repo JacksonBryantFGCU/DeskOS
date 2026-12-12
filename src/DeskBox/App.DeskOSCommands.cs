@@ -87,6 +87,16 @@ public partial class App
                 OpenDeskOSSpaceFile(argument);
                 break;
 
+            case DeskOSCommandCatalog.KindClaudeNewHint:
+                DeskOSCommandRunner.Notify?.Invoke(LocalizationService.T("DeskOS.Cmd.ClaudeNewHint"), true);
+                break;
+
+            case DeskOSCommandCatalog.KindServersStart:
+                // Let the search popup close first so the question has focus.
+                await Task.Delay(150);
+                await AskAndStartDeskOSDevServersAsync(argument);
+                break;
+
             case DeskOSCommandCatalog.KindSpaceSaveHint:
                 DeskOSCommandRunner.Notify?.Invoke(LocalizationService.T("DeskOS.Space.SaveHint"), true);
                 break;

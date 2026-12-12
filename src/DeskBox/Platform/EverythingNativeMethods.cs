@@ -60,6 +60,12 @@ internal static unsafe partial class EverythingNativeMethods
     private const nuint CopyDataQuery2W = 18;
 
     private const uint SmtoAbortIfHung = 0x0002;
+
+    // Everything answers on its UI thread. While it works through a slow search (a path
+    // search over a large index can take seconds) Windows can report that thread as "not
+    // responding", and SMTO_ABORTIFHUNG then fails at once with an IPC error even though
+    // Everything is fine. Queries and probes wait for it instead, bounded by their timeout.
+    private const uint SmtoNormal = 0x0000;
     private const uint PmRemove = 0x0001;
     private const uint QsAllInput = 0x04FF;
     private const uint MsgfltAllow = 1;
@@ -309,7 +315,7 @@ internal static unsafe partial class EverythingNativeMethods
                     WmCopyData,
                     (nuint)replyHwnd,
                     (nint)(&cds),
-                    SmtoAbortIfHung,
+                    SmtoNormal,
                     sendTimeoutMs,
                     out nuint sendResult);
                 if (sent == 0 || sendResult == 0)
@@ -576,8 +582,8 @@ internal static unsafe partial class EverythingNativeMethods
             WmUser,
             command,
             0,
-            SmtoAbortIfHung,
-            2000,
+            SmtoNormal,
+            4000,
             out nuint rawResult);
         if (ok == 0)
         {

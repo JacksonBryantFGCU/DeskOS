@@ -26,6 +26,7 @@ public sealed class EverythingSearchService : IDisposable, ISearchConnectionClie
     private const int SupplementaryTopHitBatchSize = 100;
     private const long ConnectedProbeTtlMilliseconds = 30_000;
     private const long FailedProbeTtlMilliseconds = 2_000;
+    private const long SlowQueryMilliseconds = 700;
 
     private readonly SettingsService _settingsService;
     private readonly SemaphoreSlim _nativeGate = new(1, 1);
@@ -205,15 +206,36 @@ public sealed class EverythingSearchService : IDisposable, ISearchConnectionClie
         await _nativeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            SearchFileQueryPage page = await Task.Run(
-                () => QueryNative(
-                    providerQuery,
-                    query.Trim(),
-                    offset,
-                    resultCount,
-                    cancellationToken,
-                    advancedSyntax),
-                cancellationToken).ConfigureAwait(false);
+            SearchFileQueryPage page;
+            try
+            {
+                page = await Task.Run(
+                    () => QueryNative(
+                        providerQuery,
+                        query.Trim(),
+                        offset,
+                        resultCount,
+                        cancellationToken,
+                        advancedSyntax),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (EverythingIpcException first)
+            {
+                // A busy Everything (a slow search still running) can drop one query. Try
+                // once more before treating Everything as unavailable.
+                App.Log($"[Everything] Query IPC error {first.ErrorCode}; retrying once.");
+                await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken).ConfigureAwait(false);
+                page = await Task.Run(
+                    () => QueryNative(
+                        providerQuery,
+                        query.Trim(),
+                        offset,
+                        resultCount,
+                        cancellationToken,
+                        advancedSyntax),
+                    cancellationToken).ConfigureAwait(false);
+            }
+
             return page;
         }
         catch (OperationCanceledException)
@@ -222,6 +244,15 @@ public sealed class EverythingSearchService : IDisposable, ISearchConnectionClie
         }
         catch (EverythingIpcException ex)
         {
+            (bool stillConnected, _, _) = await Task.Run(ProbeNativeConnection, CancellationToken.None).ConfigureAwait(false);
+            if (stillConnected)
+            {
+                // Everything still answers: keep the connection, return nothing for this query.
+                Interlocked.Exchange(ref _lastProbeTick, Environment.TickCount64);
+                App.Log($"[Everything] Query IPC failed with error {ex.ErrorCode}; Everything still connected.");
+                return SearchFileQueryPage.Empty;
+            }
+
             EverythingInstallationSnapshot installation = _lastInstallation ??
                 await Task.Run(
                     () => EverythingInstallationDetector.Detect(
@@ -712,6 +743,7 @@ public sealed class EverythingSearchService : IDisposable, ISearchConnectionClie
         uint searchFlags = !advancedSyntax && HasPathSeparator(rankingQuery)
             ? EverythingNativeMethods.SearchFlagMatchPath
             : 0;
+        var mainQueryTimer = Stopwatch.StartNew();
         if (!EverythingNativeMethods.TryQuery(
                 providerQuery,
                 offset: checked((uint)resultOffset),
@@ -733,15 +765,19 @@ public sealed class EverythingSearchService : IDisposable, ISearchConnectionClie
         var preparedRanking = new PreparedRankingQuery(rankingQuery);
         int totalMatches = ClampToInt(reply.TotalResults);
         uint nativeCount = (uint)reply.Items.Count;
+        long mainQueryMs = mainQueryTimer.ElapsedMilliseconds;
 
         AppendQueryEntries(reply.Items, in preparedRanking, seenPaths, results, cancellationToken);
 
         // When a broad query exceeds the first alphabetical page, supplement page 0 with
         // filename-prefix matches and recently modified matches so exact/prefix hits and
         // active user files beyond ASCII alphabetical order are never truncated from page 1.
+        // Skipped when the main query was already slow (large index, path search), so a few
+        // keystrokes don't queue up seconds of work in Everything.
         if (resultOffset == 0 &&
             reply.TotalResults > nativeCount &&
-            rankingQuery.Length >= 2)
+            rankingQuery.Length >= 2 &&
+            mainQueryMs < SlowQueryMilliseconds)
         {
             if (!advancedSyntax &&
                 BuildSupplementaryPrefixQuery(rankingQuery) is { } prefixQuery)

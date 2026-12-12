@@ -92,13 +92,76 @@ public sealed class DeskOSDevServerTests
         List<string> runningIds = DeskOSCommandCatalog.Build(running, T).Select(c => c.ActionId).ToList();
 
         Assert.Contains(@"deskos:claude:C:\dev\ace", idleIds);
-        Assert.Contains(@"deskos:claude-continue:C:\dev\ace", idleIds);
+        Assert.DoesNotContain(idleIds, id => id.StartsWith("deskos:claude-continue", StringComparison.Ordinal));
         Assert.Contains(@"deskos:servers-start:C:\dev\ace", idleIds);
         Assert.DoesNotContain(@"deskos:servers-stop:C:\dev\ace", idleIds);
         Assert.Contains(@"deskos:servers-stop:C:\dev\ace", runningIds);
         Assert.Contains(@"deskos:servers-restart:C:\dev\ace", runningIds);
         Assert.Contains(@"deskos:servers-log:C:\dev\ace", runningIds);
         Assert.DoesNotContain(@"deskos:servers-start:C:\dev\ace", runningIds);
+    }
+
+    [Fact]
+    public void ClaudeTask_IsAddedOnce_AndKeepsOtherTasks()
+    {
+        const string devKit = """
+            {
+              "version": "2.0.0",
+              "tasks": [
+                { "label": "Dev server", "type": "shell", "command": "npm run dev", "runOptions": { "runOn": "folderOpen" } }
+              ]
+            }
+            """;
+
+        string? added = DeskOSClaudeProject.AddClaudeTask(devKit);
+
+        Assert.NotNull(added);
+        Assert.True(DeskOSClaudeProject.HasClaudeTask(added));
+        Assert.Contains("claude --dangerously-skip-permissions", added, StringComparison.Ordinal);
+        Assert.Contains("npm run dev", added, StringComparison.Ordinal);
+        Assert.True(DeskOSClaudeProject.HasDevServerTask(added));
+        Assert.False(DeskOSClaudeProject.HasClaudeTask(devKit));
+        Assert.Null(DeskOSClaudeProject.AddClaudeTask("{ }"));
+    }
+
+    [Fact]
+    public void ClaudeTask_NewFileAndEmptyArrayAreValidJson()
+    {
+        static void AssertJson(string jsonc)
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(jsonc, new System.Text.Json.JsonDocumentOptions
+            {
+                CommentHandling = System.Text.Json.JsonCommentHandling.Skip,
+                AllowTrailingCommas = false,
+            });
+            Assert.Equal("Claude", document.RootElement.GetProperty("tasks")[0].GetProperty("label").GetString());
+        }
+
+        AssertJson(DeskOSClaudeProject.NewTasksJson());
+        AssertJson(DeskOSClaudeProject.AddClaudeTask("""{ "version": "2.0.0", "tasks": [ ] }""")!);
+        AssertJson(DeskOSClaudeProject.AddClaudeTask("""{ "version": "2.0.0", "tasks": [ { "label": "x", "command": "y" } ] }""")!);
+    }
+
+    [Theory]
+    [InlineData("claude new my-app", true, "my-app")]
+    [InlineData("new project Shop Front", true, "Shop-Front")]
+    [InlineData("claude new  ", false, "")]
+    [InlineData("claude ace-ai", false, "")]
+    [InlineData("claude new ../evil", true, "evil")]
+    public void NewProject_ParsesASafeName(string query, bool ok, string name)
+    {
+        Assert.Equal(ok, DeskOSClaudeProject.TryParseNewProject(query, out string parsed));
+        Assert.Equal(name, parsed);
+    }
+
+    [Fact]
+    public void Catalog_HasANewProjectClaudeCommand()
+    {
+        DeskOSCommandCatalog.Command command = DeskOSCommandCatalog.NewClaudeProjectCommand("my-app", T);
+
+        Assert.Equal("deskos:claude-new:my-app", command.ActionId);
+        Assert.Equal(5173, DeskOSDevServers.PortOf("http://localhost:5173"));
+        Assert.Equal(0, DeskOSDevServers.PortOf(null));
     }
 
     [Fact]

@@ -140,6 +140,10 @@ internal static partial class DeskOSDevServers
         _ => t("DeskOS.Servers.Stopped"),
     };
 
+    /// <summary>The port in a server's URL ("http://localhost:5173" gives 5173), or 0.</summary>
+    public static int PortOf(string? url) =>
+        url is not null && Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && !uri.IsDefaultPort ? uri.Port : 0;
+
     /// <summary>"ace-ai-frontend.log": the file a server's output goes to.</summary>
     public static string LogFileName(Spec spec) =>
         DeskOSSpace.Slug(spec.Project) + "-" + DeskOSSpace.Slug(spec.Name) + ".log";
