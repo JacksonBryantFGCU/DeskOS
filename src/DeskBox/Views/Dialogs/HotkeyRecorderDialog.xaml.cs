@@ -579,6 +579,10 @@ public sealed partial class HotkeyRecorderDialog : ContentDialog
                     error = _localization.T("Settings.HotkeyRecorder.InvalidGesture");
                 }
             }
+            else if (DeskOSShortcutConflicts.DeskOSUse(activation) is { } deskOSUse)
+            {
+                error = FormatDeskOS("Settings.HotkeyRecorder.DeskOSTaken", _localization.T(deskOSUse));
+            }
             else if (_conflictChecker(activation) is { } conflict)
             {
                 error = conflict;
@@ -586,7 +590,10 @@ public sealed partial class HotkeyRecorderDialog : ContentDialog
             else
             {
                 canSave = true;
-                warning = GetWarningText(activation);
+                warning = GetWarningText(activation) ??
+                          (DeskOSShortcutConflicts.AppUse(activation) is { } appUse
+                              ? FormatDeskOS("Settings.HotkeyRecorder.AppConflict", _localization.T(appUse))
+                              : null);
             }
         }
 
@@ -639,6 +646,18 @@ public sealed partial class HotkeyRecorderDialog : ContentDialog
         foreach (KeyVisualToken token in tokens)
         {
             KeysPanel.Children.Add(KeyVisualControl.CreateHeroVisual(token, visualState));
+        }
+    }
+
+    private string FormatDeskOS(string key, string use)
+    {
+        try
+        {
+            return string.Format(System.Globalization.CultureInfo.CurrentCulture, _localization.T(key), use);
+        }
+        catch (FormatException)
+        {
+            return _localization.T(key);
         }
     }
 
